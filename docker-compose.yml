@@ -1,0 +1,67 @@
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    expose:
+      - "80"
+    environment:
+      APP_NAME: "${APP_NAME:-CuraNutra CRM}"
+      APP_ENV: "${APP_ENV:-production}"
+      APP_KEY: "${APP_KEY:?APP_KEY must be set in Coolify Environment Variables}"
+      APP_DEBUG: "${APP_DEBUG:-false}"
+      APP_URL: "${APP_URL:-https://crm.curanutra.in}"
+      LOG_CHANNEL: "stderr"
+      LOG_LEVEL: "${LOG_LEVEL:-warning}"
+      DB_CONNECTION: "mysql"
+      DB_HOST: "${DB_HOST:-db}"
+      DB_PORT: "${DB_PORT:-3306}"
+      DB_DATABASE: "${DB_DATABASE:-curanutra_crm}"
+      DB_USERNAME: "${DB_USERNAME:-curanutra_crm}"
+      DB_PASSWORD: "${DB_PASSWORD:?DB_PASSWORD must be set in Coolify Environment Variables}"
+      SESSION_DRIVER: "database"
+      SESSION_LIFETIME: "120"
+      SESSION_SECURE_COOKIE: "${SESSION_SECURE_COOKIE:-true}"
+      SESSION_HTTP_ONLY: "true"
+      SESSION_SAME_SITE: "lax"
+      CACHE_STORE: "database"
+      QUEUE_CONNECTION: "database"
+      CN_META_APP_SECRET: "${CN_META_APP_SECRET:-}"
+      CN_META_VERIFY_TOKEN: "${CN_META_VERIFY_TOKEN:-}"
+      CN_BRIDGE_HMAC_SECRET: "${CN_BRIDGE_HMAC_SECRET:-}"
+      CN_WC_STORE_URL: "${CN_WC_STORE_URL:-https://curanutra.in}"
+      CN_WC_CONSUMER_KEY: "${CN_WC_CONSUMER_KEY:-}"
+      CN_WC_CONSUMER_SECRET: "${CN_WC_CONSUMER_SECRET:-}"
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - crm_storage:/var/www/html/storage/app
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1/up"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+  db:
+    image: mariadb:11
+    restart: unless-stopped
+    environment:
+      MARIADB_DATABASE: "${DB_DATABASE:-curanutra_crm}"
+      MARIADB_USER: "${DB_USERNAME:-curanutra_crm}"
+      MARIADB_PASSWORD: "${DB_PASSWORD:?DB_PASSWORD must be set in Coolify Environment Variables}"
+      MARIADB_ROOT_PASSWORD: "${DB_ROOT_PASSWORD:?DB_ROOT_PASSWORD must be set in Coolify Environment Variables}"
+    volumes:
+      - crm_db_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+volumes:
+  crm_db_data:
+  crm_storage:

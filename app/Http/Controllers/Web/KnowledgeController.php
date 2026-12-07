@@ -1,0 +1,111 @@
+<?php
+
+namespace App\Http\Controllers\Web;
+
+use App\Http\Controllers\Controller;
+use App\Models\KnowledgeItem;
+use App\Models\Product;
+use App\Services\AuditService;
+use App\Services\WooCommerceService;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\View\View;
+
+class KnowledgeController extends Controller
+{
+    public function index(): View
+    {
+        $items = KnowledgeItem::query()->with('product')->latest('id')->get();
+        $products = Product::query()->orderBy('product_name')->get();
+
+        return view('crm.knowledge.index', compact('items', 'products'));
+    }
+
+    public function store(Request $request): RedirectResponse
+    {
+        $data = $request->validate([
+            'kb_code' => 'required|string|max:64',
+            'product_id' => 'nullable|integer|exists:cn_products,id',
+            'category' => 'required|in:faq,product,shipping,refund,company,policy',
+            'language' => 'required|in:hi,en,hinglish',
+            'question' => 'required|string|max:2000',
+            'approved_answer' => 'required|string|max:8000',
+            'source_reference' => 'nullable|string|max:255',
+            'retrieval_tags' => 'nullable|string|max:500',
+        ]);
+
+        $item = KnowledgeItem::query()->create([
+            'kb_code' => strtoupper(preg_replace('/[^A-Za-z0-9\-_]/', '', $data['kb_code'])),
+            'product_id' => $data['product_id'] ?: null,
+            'category' => $data['category'],
+            'language' => $data['language'],
+            'question' => $data['question'],
+            'approved_answer' => $data['approved_answer'],
+            'source_reference' => $data['source_reference'] ?? null,
+            'retrieval_tags' => $data['retrieval_tags'] ?? null,
+            'version' => 1,
+            'status' => 'draft',
+        ]);
+
+        AuditService::log('user', $request->user()->id, 'kb.created', 'knowledge_item', $item->id);
+
+        return back()->with('success', 'Knowledge draft saved.');
+    }
+
+    public function updateStatus(Request $request, int $id): RedirectResponse
+    {
+        $item = KnowledgeItem::query()->findOrFail($id);
+        $data = $request->validate([
+            'status' => 'required|in:draft,review,published,retired',
+        ]);
+
+        $item->status = $data['status'];
+        if ($data['status'] === 'published') {
+            $item->approved_by = $request->user()->id;
+            $item->approved_at = now();
+        }
+        $item->save();
+
+        AuditService::log('user', $request->user()->id, 'kb.status_changed', 'knowledge_item', $item->id, [
+            'status' => $data['status'],
+        ]);
+
+        return back()->with('success', 'Knowledge item status updated.');
+    }
+
+    public function storeProduct(Request $request): RedirectResponse
+    {
+        $data = $request->validate([
+            'product_name' => 'required|string|max:190',
+            'wc_product_id' => 'nullable|integer|min:1',
+            'sku' => 'nullable|string|max:100',
+        ]);
+
+        $product = Product::query()->create([
+            'product_name' => $data['product_name'],
+            'wc_product_id' => $data['wc_product_id'] ?? null,
+            'wc_variation_id' => 0,
+            'sku' => $data['sku'] ?? null,
+            'active' => true,
+            'synced_at' => now(),
+        ]);
+
+        AuditService::log('user', $request->user()->id, 'product.created', 'product', $product->id);
+
+        return back()->with('success', 'Product mapped to CRM.');
+    }
+
+    public function syncWooCommerce(Request $request, WooCommerceService $wcService): RedirectResponse
+    {
+        $res = $wcService->syncProducts();
+        if (!$res['ok']) {
+            return back()->with('error', $res['error'] ?? 'Sync failed.');
+        }
+
+        AuditService::log('user', $request->user()->id, 'products.synced_woocommerce', 'product', null, [
+            'synced' => $res['synced'],
+        ]);
+
+        return back()->with('success', "Synced {$res['synced']} products from WooCommerce.");
+    }
+}

@@ -1,0 +1,391 @@
+<?php
+
+namespace App\Http\Controllers\Api;
+
+use App\Http\Controllers\Controller;
+use App\Models\Conversation;
+use App\Models\Lead;
+use App\Models\Message;
+use App\Models\Setting;
+use App\Services\AssignmentService;
+use App\Services\AuditService;
+use App\Services\ConversationService;
+use App\Services\FollowupService;
+use App\Services\LeadService;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+
+class LeadAndConversationApiController extends Controller
+{
+    public function listLeads(Request $request): JsonResponse
+    {
+        $query = Lead::query()->with('contact')->latest('id');
+
+        if ($status = $request->query('status')) {
+            $query->where('status', (string) $status);
+        }
+        if ($source = $request->query('source_channel')) {
+            $query->where('source_channel', (string) $source);
+        }
+
+        $perPage = min(100, max(1, (int) $request->query('per_page', 25)));
+        return response()->json($query->paginate($perPage));
+    }
+
+    public function createLead(Request $request, LeadService $leadService): JsonResponse
+    {
+        $data = $request->validate([
+            'source_channel' => 'required|in:whatsapp,instagram,facebook_lead_ads,website,manual,other',
+            'source_external_id' => 'nullable|string|max:190',
+            'name' => 'nullable|string|max:190',
+            'phone' => 'nullable|string|max:32',
+            'email' => 'nullable|email|max:190',
+            'preferred_language' => 'nullable|in:hi,en,hinglish,auto',
+            'utm_source' => 'nullable|string|max:120',
+            'utm_medium' => 'nullable|string|max:120',
+            'utm_campaign' => 'nullable|string|max:190',
+            'campaign_id' => 'nullable|string|max:190',
+            'ad_id' => 'nullable|string|max:190',
+            'form_id' => 'nullable|string|max:190',
+            'initial_note' => 'nullable|string|max:4000',
+        ]);
+
+        if (empty($data['source_external_id']) && $request->header('Idempotency-Key')) {
+            $data['source_external_id'] = Str::limit((string) $request->header('Idempotency-Key'), 190, '');
+        }
+
+        $res = $leadService->createLead($data, null);
+
+        return response()->json([
+            'lead_id' => $res['lead']->id,
+            'contact_id' => $res['lead']->contact_id,
+            'created' => $res['created'],
+            'status' => $res['lead']->status,
+        ], $res['created'] ? 201 : 200);
+    }
+
+    public function showLead(int $id): JsonResponse
+    {
+        $lead = Lead::query()->with(['contact', 'notes', 'assignments'])->find($id);
+        if (!$lead) {
+            return response()->json(['code' => 'not_found', 'message' => 'Lead not found.'], 404);
+        }
+        return response()->json($lead);
+    }
+
+    public function updateLead(Request $request, int $id, LeadService $leadService): JsonResponse
+    {
+        $lead = Lead::query()->find($id);
+        if (!$lead) {
+            return response()->json(['code' => 'not_found', 'message' => 'Lead not found.'], 404);
+        }
+
+        $data = $request->validate([
+            'status' => 'nullable|in:' . implode(',', LeadService::VALID_STATUSES),
+            'loss_reason' => 'nullable|string|max:190',
+            'converted_order_id' => 'nullable|integer|min:1',
+        ]);
+
+        if (!empty($data['converted_order_id'])) {
+            $lead->converted_order_id = (int) $data['converted_order_id'];
+            $lead->save();
+        }
+
+        if (!empty($data['status'])) {
+            $res = $leadService->updateStatus($lead, $data['status'], null, (string) ($data['loss_reason'] ?? ''));
+            if (!$res['ok']) {
+                return response()->json(['code' => 'invalid_transition', 'message' => $res['error'] ?? 'Failed.'], 400);
+            }
+        }
+
+        return response()->json(['ok' => true, 'lead' => $lead->fresh()]);
+    }
+
+    public function assignLead(Request $request, int $id, AssignmentService $assignmentService): JsonResponse
+    {
+        $lead = Lead::query()->find($id);
+        if (!$lead) {
+            return response()->json(['code' => 'not_found', 'message' => 'Lead not found.'], 404);
+        }
+
+        $data = $request->validate([
+            'mode' => 'nullable|in:round_robin,manual',
+            'routing_group' => 'nullable|string|max:100',
+            'user_id' => 'nullable|integer|exists:users,id',
+            'reason' => 'nullable|string|max:190',
+        ]);
+
+        if (($data['mode'] ?? 'round_robin') === 'manual' && !empty($data['user_id'])) {
+            $assignmentService->assignManual($lead, (int) $data['user_id'], null, (string) ($data['reason'] ?? 'api_manual'));
+            return response()->json(['ok' => true, 'assigned_user_id' => (int) $data['user_id']]);
+        }
+
+        $res = $assignmentService->assignRoundRobin($id, (string) ($data['routing_group'] ?? 'default'), null);
+        return response()->json($res, $res['ok'] ? 200 : 409);
+    }
+
+    public function getMessages(int $id): JsonResponse
+    {
+        $conv = Conversation::query()->with(['contact', 'messages'])->find($id);
+        if (!$conv) {
+            return response()->json(['code' => 'not_found', 'message' => 'Conversation not found.'], 404);
+        }
+        return response()->json($conv);
+    }
+
+    /**
+     * One-shot inbound resolver for n8n (WhatsApp / Instagram):
+     * Resolves Contact + Lead + Conversation, stores inbound message idempotently,
+     * applies STOP/opt-out suppression, and returns control_mode for AI routing.
+     */
+    public function resolveInbound(
+        Request $request,
+        LeadService $leadService,
+        ConversationService $convService,
+        AssignmentService $assignmentService,
+        FollowupService $followupService
+    ): JsonResponse {
+        $data = $request->validate([
+            'channel' => 'required|in:whatsapp,instagram,website',
+            'external_user_id' => 'required|string|max:190',
+            'provider_account_id' => 'nullable|string|max:190',
+            'provider_message_id' => 'required|string|max:190',
+            'name' => 'nullable|string|max:190',
+            'phone' => 'nullable|string|max:32',
+            'message_type' => 'nullable|string|max:40',
+            'text' => 'nullable|string|max:8000',
+        ]);
+
+        $msgKey = $data['channel'] . '-' . $data['provider_message_id'];
+        $existingMsg = Message::query()->where('idempotency_key', $msgKey)->first();
+        if ($existingMsg) {
+            $conv = Conversation::query()->find($existingMsg->conversation_id);
+            return response()->json([
+                'duplicate' => true,
+                'conversation_id' => $conv?->id,
+                'lead_id' => $conv?->lead_id,
+                'contact_id' => $conv?->contact_id,
+                'message_id' => $existingMsg->id,
+                'control_mode' => $conv?->control_mode ?? 'human',
+                'ai_auto_send_enabled' => (bool) Setting::getVal('flag_ai_auto_send', false),
+                'opt_out' => false,
+            ], 200);
+        }
+
+        $leadRes = $leadService->createLead([
+            'source_channel' => $data['channel'],
+            'source_external_id' => $data['channel'] . '_' . $data['external_user_id'],
+            'name' => $data['name'] ?? null,
+            'phone' => $data['phone'] ?? ($data['channel'] === 'whatsapp' ? $data['external_user_id'] : null),
+        ], null);
+
+        $lead = $leadRes['lead'];
+        if ($leadRes['created'] && !$lead->owner_user_id) {
+            $assignmentService->assignRoundRobin($lead->id, 'default', null);
+            $lead->refresh();
+        }
+
+        $conv = Conversation::query()
+            ->where('contact_id', $lead->contact_id)
+            ->where('channel', $data['channel'])
+            ->latest('id')
+            ->first();
+
+        if (!$conv) {
+            $conv = Conversation::query()->create([
+                'contact_id' => $lead->contact_id,
+                'lead_id' => $lead->id,
+                'channel' => $data['channel'],
+                'provider_conversation_id' => $data['external_user_id'],
+                'status' => 'waiting_team',
+                'control_mode' => (bool) Setting::getVal('flag_ai_auto_send', false) ? 'ai_auto' : 'ai_draft',
+                'assigned_user_id' => $lead->owner_user_id,
+            ]);
+        }
+
+        $msg = DB::transaction(function () use ($conv, $data, $msgKey) {
+            $now = now();
+            $m = Message::query()->create([
+                'conversation_id' => $conv->id,
+                'provider_message_id' => $data['provider_message_id'],
+                'idempotency_key' => $msgKey,
+                'direction' => 'inbound',
+                'sender_type' => 'customer',
+                'message_type' => $data['message_type'] ?? 'text',
+                'body' => $data['text'] ?? '',
+                'provider_status' => 'received',
+            ]);
+
+            $conv->update([
+                'status' => 'waiting_team',
+                'last_inbound_at' => $now,
+                'last_message_at' => $now,
+            ]);
+
+            return $m;
+        });
+
+        $bodyLower = strtolower(trim((string) ($data['text'] ?? '')));
+        $isOptOut = in_array($bodyLower, ['stop', 'unsubscribe', 'optout', 'opt out', 'band karo', 'mat bhejo'], true);
+        if ($isOptOut) {
+            $followupService->cancelOnOptOut((int) $lead->contact_id, $data['channel']);
+            $convService->setControlMode($conv, 'paused', null, 'customer_opt_out');
+            $conv->refresh();
+        }
+
+        return response()->json([
+            'duplicate' => false,
+            'conversation_id' => $conv->id,
+            'lead_id' => $lead->id,
+            'contact_id' => $lead->contact_id,
+            'message_id' => $msg->id,
+            'control_mode' => $conv->control_mode,
+            'ai_auto_send_enabled' => (bool) Setting::getVal('flag_ai_auto_send', false),
+            'opt_out' => $isOptOut,
+        ], 201);
+    }
+
+    public function recordInboundMessage(Request $request, int $id): JsonResponse
+    {
+        $conv = Conversation::query()->find($id);
+        if (!$conv) {
+            return response()->json(['code' => 'not_found', 'message' => 'Conversation not found.'], 404);
+        }
+
+        $data = $request->validate([
+            'provider_message_id' => 'nullable|string|max:190',
+            'idempotency_key' => 'nullable|string|max:190',
+            'message_type' => 'nullable|string|max:40',
+            'body' => 'nullable|string|max:8000',
+        ]);
+
+        $key = $data['idempotency_key'] ?? $data['provider_message_id'] ?? ('in-' . Str::uuid()->toString());
+        $existing = Message::query()->where('idempotency_key', $key)->first();
+        if ($existing) {
+            return response()->json(['message' => $existing, 'duplicate' => true], 200);
+        }
+
+        $msg = DB::transaction(function () use ($conv, $data, $key) {
+            $now = now();
+            $m = Message::query()->create([
+                'conversation_id' => $conv->id,
+                'provider_message_id' => $data['provider_message_id'] ?? null,
+                'idempotency_key' => $key,
+                'direction' => 'inbound',
+                'sender_type' => 'customer',
+                'message_type' => $data['message_type'] ?? 'text',
+                'body' => $data['body'] ?? '',
+                'provider_status' => 'received',
+            ]);
+
+            $conv->update([
+                'status' => 'waiting_team',
+                'last_inbound_at' => $now,
+                'last_message_at' => $now,
+            ]);
+
+            return $m;
+        });
+
+        return response()->json(['message' => $msg, 'duplicate' => false], 201);
+    }
+
+    public function queueOutbound(Request $request, int $id, ConversationService $convService): JsonResponse
+    {
+        $conv = Conversation::query()->find($id);
+        if (!$conv) {
+            return response()->json(['code' => 'not_found', 'message' => 'Conversation not found.'], 404);
+        }
+
+        $data = $request->validate([
+            'text' => 'required|string|max:4096',
+            'sender_type' => 'nullable|in:agent,ai,system',
+            'ai_run_id' => 'nullable|integer|min:1',
+            'policy_decision' => 'nullable|string|max:80',
+        ]);
+
+        $senderType = $data['sender_type'] ?? 'ai';
+        if ($senderType === 'ai' && in_array($conv->control_mode, ['human', 'paused'], true)) {
+            return response()->json([
+                'code' => 'policy_blocked',
+                'message' => 'AI outbound blocked because conversation is in human/paused mode.',
+                'retryable' => false,
+            ], 409);
+        }
+
+        $msg = $convService->queueOutboundMessage(
+            $conv,
+            $data['text'],
+            $senderType,
+            null,
+            $data['ai_run_id'] ?? null,
+            (string) $request->header('Idempotency-Key', ''),
+            (string) ($data['policy_decision'] ?? 'policy_passed')
+        );
+
+        return response()->json(['message_id' => $msg->id, 'provider_status' => $msg->provider_status], 201);
+    }
+
+    public function takeover(Request $request, int $id, ConversationService $convService): JsonResponse
+    {
+        $conv = Conversation::query()->find($id);
+        if (!$conv) {
+            return response()->json(['code' => 'not_found', 'message' => 'Conversation not found.'], 404);
+        }
+
+        $reason = (string) $request->input('reason', 'api_takeover');
+        $convService->setControlMode($conv, 'human', null, $reason);
+
+        return response()->json(['ok' => true, 'control_mode' => 'human']);
+    }
+
+    public function resume(Request $request, int $id, ConversationService $convService): JsonResponse
+    {
+        $conv = Conversation::query()->find($id);
+        if (!$conv) {
+            return response()->json(['code' => 'not_found', 'message' => 'Conversation not found.'], 404);
+        }
+
+        $mode = (string) $request->input('control_mode', 'ai_draft');
+        if (!in_array($mode, ['ai_auto', 'ai_draft'], true)) {
+            $mode = 'ai_draft';
+        }
+        $convService->setControlMode($conv, $mode, null, (string) $request->input('reason', 'api_resume'));
+
+        return response()->json(['ok' => true, 'control_mode' => $mode]);
+    }
+
+    public function updateMessageStatus(Request $request, int $id): JsonResponse
+    {
+        $msg = Message::query()->find($id);
+        if (!$msg) {
+            return response()->json(['code' => 'not_found', 'message' => 'Message not found.'], 404);
+        }
+
+        $data = $request->validate([
+            'provider_status' => 'required|in:queued,sent,delivered,read,failed,unknown',
+            'provider_message_id' => 'nullable|string|max:190',
+            'failure_code' => 'nullable|string|max:100',
+        ]);
+
+        $msg->provider_status = $data['provider_status'];
+        if (!empty($data['provider_message_id'])) {
+            $msg->provider_message_id = $data['provider_message_id'];
+        }
+        if (!empty($data['failure_code'])) {
+            $msg->failure_code = $data['failure_code'];
+        }
+        if ($data['provider_status'] === 'sent' && !$msg->sent_at) {
+            $msg->sent_at = now();
+        }
+        $msg->save();
+
+        AuditService::log('webhook', null, 'message.status_updated', 'message', $msg->id, [
+            'status' => $msg->provider_status,
+        ]);
+
+        return response()->json(['ok' => true]);
+    }
+}
