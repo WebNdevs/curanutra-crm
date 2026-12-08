@@ -46,7 +46,12 @@
             <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b mb-4">
                 <div>
                     <h2 class="text-lg font-semibold">{{ $active->contact?->display_name ?: 'Customer' }}</h2>
-                    <div class="text-xs text-slate-500 uppercase">{{ $active->channel }} · {{ \App\Services\LeadService::maskPhone($active->contact?->normalized_phone) }} · Mode: <span class="font-semibold text-slate-900">{{ $active->control_mode }}</span></div>
+                    <div class="text-xs text-slate-500">
+                        <span class="uppercase">{{ $active->channel }}</span>
+                        · Phone: <span class="font-mono">{{ \App\Services\LeadService::maskPhone($active->contact?->normalized_phone) }}</span>
+                        · Email: <span>{{ \App\Services\LeadService::maskEmail($active->contact?->normalized_email) }}</span>
+                        · Mode: <span class="font-semibold text-slate-900 uppercase">{{ $active->control_mode }}</span>
+                    </div>
                 </div>
                 @if(!auth()->user()->hasRole('analyst'))
                 <form method="post" action="{{ route('crm.conversations.mode', $active->id) }}" class="flex gap-2">
@@ -64,13 +69,27 @@
 
             <div class="flex-1 bg-slate-50 rounded-lg p-4 space-y-3 max-h-[420px] overflow-y-auto mb-4">
                 @forelse($active->messages as $m)
+                    @php
+                        $meta = is_string($m->media_metadata_json) ? json_decode($m->media_metadata_json, true) : [];
+                        $deliveryCh = $meta['delivery_channel'] ?? null;
+                        $emailSubj = $meta['subject'] ?? null;
+                    @endphp
                     <div class="max-w-[80%] rounded-lg p-3 border text-sm {{ $m->direction === 'outbound' ? 'ml-auto bg-emerald-50 border-emerald-200' : 'mr-auto bg-white border-slate-200' }}">
-                        <div class="flex items-center gap-2 text-[11px] text-slate-500 mb-1">
+                        <div class="flex flex-wrap items-center gap-2 text-[11px] text-slate-500 mb-1">
                             <span class="font-semibold uppercase">{{ $m->sender_type }}</span>
+                            @if($deliveryCh)
+                                <span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-900 uppercase font-semibold">{{ $deliveryCh }}</span>
+                            @endif
                             <span>{{ $m->created_at?->format('Y-m-d H:i') }} UTC</span>
-                            <span class="px-1.5 py-0.5 rounded bg-slate-200 text-slate-700 uppercase">{{ $m->provider_status }}</span>
+                            <span class="px-1.5 py-0.5 rounded uppercase {{ $m->provider_status === 'failed' ? 'bg-red-100 text-red-800' : 'bg-slate-200 text-slate-700' }}">{{ $m->provider_status }}</span>
                         </div>
+                        @if($emailSubj)
+                            <div class="text-xs font-semibold text-slate-700 mb-1">Subject: {{ $emailSubj }}</div>
+                        @endif
                         <div class="whitespace-pre-wrap">{{ $m->body }}</div>
+                        @if($m->provider_status === 'failed' && $m->failure_code)
+                            <div class="mt-1 text-xs text-red-700">Error: {{ $m->failure_code }}</div>
+                        @endif
                     </div>
                 @empty
                     <div class="text-sm text-slate-500 text-center py-8">No messages in this thread yet.</div>
@@ -78,11 +97,73 @@
             </div>
 
             @if(!auth()->user()->hasRole('analyst'))
-            <form method="post" action="{{ route('crm.conversations.reply', $active->id) }}">
+            @php
+                $hasEmail = !empty($active->contact?->normalized_email);
+                $hasPhone = !empty($active->contact?->normalized_phone);
+                $defaultChannel = old('delivery_channel', $active->channel === 'website' ? ($hasEmail ? 'email' : ($hasPhone ? 'whatsapp' : 'email')) : $active->channel);
+            @endphp
+
+            @if($hasEmail && !$smtpConfigured)
+                <div class="mb-3 rounded border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                    Email SMTP is not configured yet (<code>MAIL_MAILER=log</code>). Add SMTP env vars in Coolify to send live emails.
+                </div>
+            @endif
+
+            <form method="post" action="{{ route('crm.conversations.reply', $active->id) }}" id="crmReplyForm" class="space-y-3">
                 @csrf
-                <textarea name="reply_text" rows="3" placeholder="Type reply (queued into outbox for n8n delivery)..." class="w-full rounded border border-slate-300 p-2.5 text-sm"></textarea>
-                <button type="submit" class="mt-2 rounded bg-emerald-800 hover:bg-emerald-900 text-white px-4 py-2 text-sm font-medium cursor-pointer">Queue Agent Reply</button>
+                <div class="flex flex-wrap items-center gap-4 text-sm">
+                    <span class="font-medium text-slate-700">Reply Via:</span>
+
+                    <label class="inline-flex items-center gap-1.5 {{ $hasEmail ? 'cursor-pointer' : 'opacity-50 cursor-not-allowed' }}">
+                        <input type="radio" name="delivery_channel" value="email" @checked($defaultChannel === 'email') @disabled(!$hasEmail)>
+                        <span>Email</span>
+                        @if(!$hasEmail)<span class="text-xs text-slate-400">(no email)</span>@endif
+                    </label>
+
+                    <label class="inline-flex items-center gap-1.5 {{ $hasPhone ? 'cursor-pointer' : 'opacity-50 cursor-not-allowed' }}">
+                        <input type="radio" name="delivery_channel" value="whatsapp" @checked($defaultChannel === 'whatsapp') @disabled(!$hasPhone)>
+                        <span>WhatsApp <span class="text-xs text-slate-500">(Optional{{ !$whatsappActive ? ' · Hold' : '' }})</span></span>
+                        @if(!$hasPhone)<span class="text-xs text-slate-400">(no phone)</span>@endif
+                    </label>
+
+                    @if($active->channel === 'instagram')
+                    <label class="inline-flex items-center gap-1.5 cursor-pointer">
+                        <input type="radio" name="delivery_channel" value="instagram" @checked($defaultChannel === 'instagram')>
+                        <span>Instagram DM</span>
+                    </label>
+                    @endif
+                </div>
+
+                <div id="emailSubjectWrap" class="{{ $defaultChannel === 'email' ? '' : 'hidden' }}">
+                    <input type="text" name="email_subject" value="{{ old('email_subject', 'Re: Your CuraNutra Inquiry') }}" placeholder="Email Subject" class="w-full rounded border border-slate-300 px-3 py-1.5 text-sm">
+                </div>
+
+                <textarea name="reply_text" rows="3" placeholder="Type your reply..." class="w-full rounded border border-slate-300 p-2.5 text-sm">{{ old('reply_text') }}</textarea>
+                <button type="submit" id="replySubmitBtn" class="rounded bg-emerald-800 hover:bg-emerald-900 text-white px-4 py-2 text-sm font-medium cursor-pointer">
+                    {{ $defaultChannel === 'email' ? 'Send Email Reply' : ($defaultChannel === 'whatsapp' ? 'Queue WhatsApp Reply' : 'Send Reply') }}
+                </button>
             </form>
+            <script>
+                (function () {
+                    const form = document.getElementById('crmReplyForm');
+                    if (!form) return;
+                    const subj = document.getElementById('emailSubjectWrap');
+                    const btn = document.getElementById('replySubmitBtn');
+                    const radios = form.querySelectorAll('input[name="delivery_channel"]');
+                    function sync() {
+                        const checked = form.querySelector('input[name="delivery_channel"]:checked');
+                        const val = checked ? checked.value : '';
+                        if (subj) subj.classList.toggle('hidden', val !== 'email');
+                        if (btn) {
+                            btn.textContent = val === 'email'
+                                ? 'Send Email Reply'
+                                : (val === 'whatsapp' ? 'Queue WhatsApp Reply' : 'Send Reply');
+                        }
+                    }
+                    radios.forEach(r => r.addEventListener('change', sync));
+                    sync();
+                })();
+            </script>
             @endif
         @endif
     </div>

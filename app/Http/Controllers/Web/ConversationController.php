@@ -4,7 +4,9 @@ namespace App\Http\Controllers\Web;
 
 use App\Http\Controllers\Controller;
 use App\Models\Conversation;
+use App\Models\Setting;
 use App\Services\ConversationService;
+use App\Services\EmailReplyService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -34,22 +36,83 @@ class ConversationController extends Controller
             abort(403);
         }
 
-        return view('crm.conversations.index', compact('conversations', 'active'));
+        $smtpConfigured = EmailReplyService::isLiveMailerConfigured();
+        $whatsappActive = Setting::getVal('n8n_webhook_base_url', '') !== '' && Setting::getVal('whatsapp_phone_id', '') !== '';
+
+        return view('crm.conversations.index', compact('conversations', 'active', 'smtpConfigured', 'whatsappActive'));
     }
 
-    public function reply(Request $request, int $id, ConversationService $convService): RedirectResponse
-    {
+    public function reply(
+        Request $request,
+        int $id,
+        ConversationService $convService,
+        EmailReplyService $emailReplyService
+    ): RedirectResponse {
         if ($request->user()->hasRole('analyst')) {
             abort(403);
         }
 
-        $conv = Conversation::query()->findOrFail($id);
+        $conv = Conversation::query()->with('contact')->findOrFail($id);
         if (!$request->user()->isSupervisorOrAdmin() && (int) $conv->assigned_user_id !== (int) $request->user()->id) {
             abort(403);
         }
 
-        $data = $request->validate(['reply_text' => 'required|string|max:4096']);
-        $convService->queueOutboundMessage($conv, $data['reply_text'], 'agent', $request->user()->id);
+        $data = $request->validate([
+            'reply_text' => 'required|string|max:4096',
+            'delivery_channel' => 'nullable|in:email,whatsapp,instagram',
+            'email_subject' => 'nullable|string|max:190',
+        ]);
+
+        $defaultChannel = $conv->channel === 'website' ? 'email' : $conv->channel;
+        $deliveryChannel = (string) ($data['delivery_channel'] ?: $defaultChannel);
+
+        if ($deliveryChannel === 'email') {
+            $res = $emailReplyService->sendConversationReply(
+                $conv,
+                $data['reply_text'],
+                $data['email_subject'] ?? null,
+                $request->user()->id
+            );
+
+            $redirect = redirect()->route('crm.conversations.index', ['conv_id' => $conv->id]);
+            if (!$res['ok']) {
+                return $redirect->withInput()->with('error', $res['error'] ?? 'Failed to send email reply.');
+            }
+
+            return $redirect->with('success', 'Email reply sent to ' . ($res['to'] ?? 'customer') . '.');
+        }
+
+        if ($deliveryChannel === 'whatsapp') {
+            if (empty($conv->contact?->normalized_phone)) {
+                return redirect()
+                    ->route('crm.conversations.index', ['conv_id' => $conv->id])
+                    ->withInput()
+                    ->with('error', 'Customer phone number is missing for WhatsApp reply.');
+            }
+
+            $convService->queueOutboundMessage(
+                $conv,
+                $data['reply_text'],
+                'agent',
+                $request->user()->id,
+                deliveryChannel: 'whatsapp'
+            );
+
+            $whatsappActive = Setting::getVal('n8n_webhook_base_url', '') !== '' && Setting::getVal('whatsapp_phone_id', '') !== '';
+            $msg = $whatsappActive
+                ? 'WhatsApp reply queued to outbox.'
+                : 'WhatsApp reply queued in Outbox (will deliver once WhatsApp API & n8n are enabled).';
+
+            return redirect()->route('crm.conversations.index', ['conv_id' => $conv->id])->with('success', $msg);
+        }
+
+        $convService->queueOutboundMessage(
+            $conv,
+            $data['reply_text'],
+            'agent',
+            $request->user()->id,
+            deliveryChannel: $deliveryChannel
+        );
 
         return redirect()->route('crm.conversations.index', ['conv_id' => $conv->id])->with('success', 'Reply queued to outbox.');
     }

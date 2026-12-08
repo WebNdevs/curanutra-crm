@@ -18,6 +18,7 @@ use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Mail;
 use Tests\TestCase;
 
 class CrmCoreTest extends TestCase
@@ -286,5 +287,72 @@ class CrmCoreTest extends TestCase
             'provider_message_id' => 'wamid.test.2',
             'text' => 'STOP',
         ])->assertStatus(201)->assertJsonPath('opt_out', true)->assertJsonPath('control_mode', 'paused');
+    }
+
+    public function test_website_conversation_email_reply_and_optional_whatsapp_queue(): void
+    {
+        Mail::fake();
+
+        $admin = User::query()->create([
+            'name' => 'Admin Mailer',
+            'email' => 'admin-mail@curanutra.in',
+            'role' => 'admin',
+            'team_id' => 1,
+            'is_active' => true,
+            'password' => Hash::make('VeryStrongPass#2026'),
+        ]);
+
+        $leadService = new \App\Services\LeadService();
+        $res = $leadService->createLead([
+            'source_channel' => 'website',
+            'source_external_id' => 'cf7_web_101',
+            'name' => 'Ananya Sharma',
+            'phone' => '9876501234',
+            'email' => 'ananya@example.com',
+            'initial_note' => 'Need details about Vikalp capsules',
+        ]);
+
+        $conv = (new \App\Services\ConversationService())->getOrCreateForLead($res['lead'], 'website');
+
+        // Default website reply sends Email immediately
+        $this->actingAs($admin)->post("/conversations/{$conv->id}/reply", [
+            'delivery_channel' => 'email',
+            'email_subject' => 'CuraNutra Vikalp Details',
+            'reply_text' => 'Namaste Ananya, please find Vikalp details attached.',
+        ])->assertRedirect(route('crm.conversations.index', ['conv_id' => $conv->id]))
+            ->assertSessionHas('success');
+
+        $sentEmailMsg = $conv->messages()->where('message_type', 'email')->first();
+        $this->assertNotNull($sentEmailMsg);
+        $this->assertEquals('sent', $sentEmailMsg->provider_status);
+
+        // Optional WhatsApp reply on same website conversation queues Outbox with whatsapp channel
+        $this->actingAs($admin)->post("/conversations/{$conv->id}/reply", [
+            'delivery_channel' => 'whatsapp',
+            'reply_text' => 'Hi Ananya, dropping a quick WhatsApp follow-up.',
+        ])->assertRedirect(route('crm.conversations.index', ['conv_id' => $conv->id]))
+            ->assertSessionHas('success');
+
+        $waOutbox = Outbox::query()->latest('id')->first();
+        $this->assertNotNull($waOutbox);
+        $payload = json_decode((string) $waOutbox->payload_json, true);
+        $this->assertEquals('whatsapp', $payload['channel']);
+        $this->assertEquals('website', $payload['conversation_channel']);
+
+        // Missing email returns clean error without creating sent message
+        $noEmailLead = $leadService->createLead([
+            'source_channel' => 'website',
+            'source_external_id' => 'cf7_web_102',
+            'name' => 'Phone Only User',
+            'phone' => '9876509999',
+        ]);
+        $noEmailConv = (new \App\Services\ConversationService())->getOrCreateForLead($noEmailLead['lead'], 'website');
+
+        $this->actingAs($admin)->post("/conversations/{$noEmailConv->id}/reply", [
+            'delivery_channel' => 'email',
+            'reply_text' => 'Hello',
+        ])->assertSessionHas('error');
+
+        $this->assertEquals(0, $noEmailConv->messages()->count());
     }
 }

@@ -46,16 +46,18 @@ class ConversationService
         ?int $actorUserId = null,
         ?int $aiRunId = null,
         string $idempotencyKey = '',
-        string $policyDecision = 'agent_approved'
+        string $policyDecision = 'agent_approved',
+        ?string $deliveryChannel = null
     ): Message {
         $key = $idempotencyKey ?: ('cn-msg-' . Str::uuid()->toString());
+        $targetChannel = $deliveryChannel ?: $conversation->channel;
 
         $existing = Message::query()->where('idempotency_key', $key)->first();
         if ($existing) {
             return $existing;
         }
 
-        return DB::transaction(function () use ($conversation, $text, $senderType, $actorUserId, $aiRunId, $key, $policyDecision) {
+        return DB::transaction(function () use ($conversation, $text, $senderType, $actorUserId, $aiRunId, $key, $policyDecision, $targetChannel) {
             $now = now();
 
             $message = Message::query()->create([
@@ -68,6 +70,7 @@ class ConversationService
                 'message_type' => 'text',
                 'policy_decision' => $policyDecision,
                 'body' => $text,
+                'media_metadata_json' => json_encode(['delivery_channel' => $targetChannel]),
                 'provider_status' => 'queued',
             ]);
 
@@ -84,7 +87,8 @@ class ConversationService
                 'payload_json' => json_encode([
                     'conversation_id' => $conversation->id,
                     'message_id' => $message->id,
-                    'channel' => $conversation->channel,
+                    'channel' => $targetChannel,
+                    'conversation_channel' => $conversation->channel,
                     'actor_type' => $senderType,
                     'actor_user_id' => $actorUserId,
                 ]),
@@ -94,7 +98,7 @@ class ConversationService
 
             AuditService::log($actorUserId ? 'user' : $senderType, $actorUserId, 'conversation.outbound_queued', 'conversation', $conversation->id, [
                 'message_id' => $message->id,
-                'channel' => $conversation->channel,
+                'channel' => $targetChannel,
             ]);
 
             return $message;

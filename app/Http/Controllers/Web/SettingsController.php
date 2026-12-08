@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\ServiceToken;
 use App\Models\Setting;
 use App\Services\AuditService;
+use App\Services\EmailReplyService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -33,6 +34,7 @@ class SettingsController extends Controller
             'CN_META_VERIFY_TOKEN' => !empty(config('services.meta.verify_token')),
             'CN_BRIDGE_HMAC_SECRET' => !empty(config('services.bridge.hmac_secret')),
             'CN_WC_CONSUMER_KEY' => !empty(config('services.woocommerce.consumer_key')),
+            'MAIL_SMTP' => EmailReplyService::isLiveMailerConfigured(),
         ];
 
         $tokens = ServiceToken::query()->latest('id')->get();
