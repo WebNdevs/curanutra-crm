@@ -60,12 +60,22 @@ class AutomationApiController extends Controller
     {
         $limit = min(50, max(1, (int) $request->query('limit', 10)));
         $worker = substr((string) $request->query('worker', 'n8n-default'), 0, 64);
+        $channel = (string) $request->query('channel', '');
 
-        $rows = Outbox::query()
+        $query = Outbox::query()
             ->whereIn('status', ['pending', 'retry'])
             ->where(function ($q) {
                 $q->whereNull('next_attempt_at')->orWhere('next_attempt_at', '<=', now());
-            })
+            });
+
+        // Isolate Messenger outbox items from the existing WhatsApp polling workflow.
+        if ($channel === 'messenger') {
+            $query->where('event_type', 'like', 'messenger.%');
+        } elseif ($channel !== 'all') {
+            $query->where('event_type', 'not like', 'messenger.%');
+        }
+
+        $rows = $query
             ->orderBy('id')
             ->limit($limit)
             ->get();
@@ -124,7 +134,7 @@ class AutomationApiController extends Controller
     {
         $data = $request->validate([
             'contact_id' => 'required|integer|exists:cn_contacts,id',
-            'channel' => 'required|in:whatsapp,instagram,facebook,email,sms,website,other',
+            'channel' => 'required|in:whatsapp,instagram,facebook,messenger,email,sms,website,other',
             'purpose' => 'required|in:service,marketing,follow_up,other',
             'status' => 'required|in:granted,withdrawn,not_granted,unknown',
             'source' => 'nullable|string|max:100',
@@ -249,7 +259,7 @@ class AutomationApiController extends Controller
     {
         $data = $request->validate([
             'contact_id' => 'required|integer|exists:cn_contacts,id',
-            'channel' => 'required|in:whatsapp,instagram,facebook,email,sms,website,other',
+            'channel' => 'required|in:whatsapp,instagram,facebook,messenger,email,sms,website,other',
         ]);
 
         $cancelled = $followupService->cancelOnOptOut((int) $data['contact_id'], $data['channel']);

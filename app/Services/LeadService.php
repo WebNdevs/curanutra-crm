@@ -27,6 +27,7 @@ class LeadService
         'whatsapp',
         'instagram',
         'facebook_lead_ads',
+        'messenger',
         'website',
         'manual',
         'other',

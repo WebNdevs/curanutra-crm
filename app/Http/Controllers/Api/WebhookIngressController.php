@@ -11,7 +11,7 @@ use Illuminate\Support\Str;
 
 class WebhookIngressController extends Controller
 {
-    private const ALLOWED_CHANNELS = ['whatsapp', 'instagram', 'facebook_lead_ads', 'website', 'woocommerce'];
+    private const ALLOWED_CHANNELS = ['whatsapp', 'instagram', 'facebook_lead_ads', 'messenger', 'website', 'woocommerce'];
 
     /**
      * Meta webhook verification challenge (GET /api/v1/events/{channel}).
@@ -52,12 +52,15 @@ class WebhookIngressController extends Controller
             return response()->json(['code' => 'invalid_payload', 'message' => 'Empty or malformed JSON payload.'], 400);
         }
 
-        $externalId = (string) ($payload['external_event_id']
-            ?? $payload['id']
-            ?? $request->header('Idempotency-Key')
-            ?? hash('sha256', (string) $request->getContent()));
+        if ($channel === 'messenger' && isset($payload['object']) && $payload['object'] !== 'page') {
+            return response()->json([
+                'code' => 'channel_mismatch',
+                'message' => 'Payload object does not match Facebook Messenger page events.',
+            ], 422);
+        }
 
-        $eventType = (string) ($payload['event_type'] ?? ($channel . '.event'));
+        $externalId = $this->resolveExternalEventId($request, $channel, $payload);
+        $eventType = $this->resolveEventType($channel, $payload);
         $result = $ingestion->ingest($channel, Str::limit($externalId, 190, ''), $eventType, $payload);
 
         return response()->json([
@@ -67,11 +70,67 @@ class WebhookIngressController extends Controller
         ], $result['duplicate'] ? 200 : 202);
     }
 
+    private function resolveExternalEventId(Request $request, string $channel, array $payload): string
+    {
+        $explicit = $payload['external_event_id']
+            ?? $payload['id']
+            ?? $request->header('Idempotency-Key');
+
+        if (!empty($explicit)) {
+            return (string) $explicit;
+        }
+
+        if ($channel === 'messenger' && !empty($payload['entry']) && is_array($payload['entry'])) {
+            $entries = $payload['entry'];
+            if (count($entries) === 1 && !empty($entries[0]['messaging']) && is_array($entries[0]['messaging'])) {
+                $messaging = $entries[0]['messaging'];
+                if (count($messaging) === 1) {
+                    $event = $messaging[0];
+                    $mid = $event['message']['mid'] ?? $event['postback']['mid'] ?? null;
+                    if (!empty($mid)) {
+                        return (string) $mid;
+                    }
+                    if (!empty($event['postback']) && !empty($event['sender']['id'])) {
+                        $ts = (string) ($event['timestamp'] ?? $entries[0]['time'] ?? '');
+                        return 'postback:' . $event['sender']['id'] . ':' . $ts . ':' . substr(hash('sha256', (string) json_encode($event['postback'])), 0, 16);
+                    }
+                }
+            }
+        }
+
+        return hash('sha256', (string) $request->getContent());
+    }
+
+    private function resolveEventType(string $channel, array $payload): string
+    {
+        if (!empty($payload['event_type'])) {
+            return (string) $payload['event_type'];
+        }
+
+        if ($channel === 'messenger' && !empty($payload['entry'][0]['messaging'][0])) {
+            $item = $payload['entry'][0]['messaging'][0];
+            if (!empty($item['postback'])) {
+                return 'messenger.postback';
+            }
+            if (!empty($item['message'])) {
+                return 'messenger.message';
+            }
+            if (!empty($item['delivery'])) {
+                return 'messenger.delivery';
+            }
+            if (!empty($item['read'])) {
+                return 'messenger.read';
+            }
+        }
+
+        return $channel . '.event';
+    }
+
     private function verifySignature(Request $request, string $channel): bool
     {
         $rawBody = (string) $request->getContent();
 
-        if (in_array($channel, ['whatsapp', 'instagram', 'facebook_lead_ads'], true)) {
+        if (in_array($channel, ['whatsapp', 'instagram', 'facebook_lead_ads', 'messenger'], true)) {
             $appSecret = (string) config('services.meta.app_secret', '');
             $sigHeader = (string) $request->header('X-Hub-Signature-256', '');
             if ($appSecret === '' || !str_starts_with($sigHeader, 'sha256=')) {

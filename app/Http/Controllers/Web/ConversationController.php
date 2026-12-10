@@ -38,8 +38,9 @@ class ConversationController extends Controller
 
         $smtpConfigured = EmailReplyService::isLiveMailerConfigured();
         $whatsappActive = Setting::getVal('n8n_webhook_base_url', '') !== '' && Setting::getVal('whatsapp_phone_id', '') !== '';
+        $messengerActive = Setting::getVal('n8n_webhook_base_url', '') !== '' && Setting::getVal('facebook_page_id', '') !== '';
 
-        return view('crm.conversations.index', compact('conversations', 'active', 'smtpConfigured', 'whatsappActive'));
+        return view('crm.conversations.index', compact('conversations', 'active', 'smtpConfigured', 'whatsappActive', 'messengerActive'));
     }
 
     public function reply(
@@ -59,7 +60,7 @@ class ConversationController extends Controller
 
         $data = $request->validate([
             'reply_text' => 'required|string|max:4096',
-            'delivery_channel' => 'nullable|in:email,whatsapp,instagram',
+            'delivery_channel' => 'nullable|in:email,whatsapp,instagram,messenger',
             'email_subject' => 'nullable|string|max:190',
         ]);
 
@@ -90,7 +91,31 @@ class ConversationController extends Controller
                     ->with('error', 'Customer phone number is missing for WhatsApp reply.');
             }
 
+            if ($deliveryChannel === 'messenger') {
+            if ($conv->channel !== 'messenger' || empty($conv->provider_conversation_id)) {
+                return redirect()
+                    ->route('crm.conversations.index', ['conv_id' => $conv->id])
+                    ->withInput()
+                    ->with('error', 'Messenger replies require a Messenger conversation with a valid PSID.');
+            }
+
             $convService->queueOutboundMessage(
+                $conv,
+                $data['reply_text'],
+                'agent',
+                $request->user()->id,
+                deliveryChannel: 'messenger'
+            );
+
+            $messengerActive = Setting::getVal('n8n_webhook_base_url', '') !== '' && Setting::getVal('facebook_page_id', '') !== '';
+            $msg = $messengerActive
+                ? 'Messenger reply queued to outbox.'
+                : 'Messenger reply queued in Outbox (will deliver once Facebook Page ID & n8n are configured).';
+
+            return redirect()->route('crm.conversations.index', ['conv_id' => $conv->id])->with('success', $msg);
+        }
+
+        $convService->queueOutboundMessage(
                 $conv,
                 $data['reply_text'],
                 'agent',
@@ -102,6 +127,30 @@ class ConversationController extends Controller
             $msg = $whatsappActive
                 ? 'WhatsApp reply queued to outbox.'
                 : 'WhatsApp reply queued in Outbox (will deliver once WhatsApp API & n8n are enabled).';
+
+            return redirect()->route('crm.conversations.index', ['conv_id' => $conv->id])->with('success', $msg);
+        }
+
+        if ($deliveryChannel === 'messenger') {
+            if ($conv->channel !== 'messenger' || empty($conv->provider_conversation_id)) {
+                return redirect()
+                    ->route('crm.conversations.index', ['conv_id' => $conv->id])
+                    ->withInput()
+                    ->with('error', 'Messenger replies require a Messenger conversation with a valid PSID.');
+            }
+
+            $convService->queueOutboundMessage(
+                $conv,
+                $data['reply_text'],
+                'agent',
+                $request->user()->id,
+                deliveryChannel: 'messenger'
+            );
+
+            $messengerActive = Setting::getVal('n8n_webhook_base_url', '') !== '' && Setting::getVal('facebook_page_id', '') !== '';
+            $msg = $messengerActive
+                ? 'Messenger reply queued to outbox.'
+                : 'Messenger reply queued in Outbox (will deliver once Facebook Page ID & n8n are configured).';
 
             return redirect()->route('crm.conversations.index', ['conv_id' => $conv->id])->with('success', $msg);
         }

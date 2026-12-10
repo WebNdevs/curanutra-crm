@@ -26,4 +26,9 @@ class Contact extends Model
     {
         return $this->hasMany(Consent::class, 'contact_id');
     }
+
+    public function channelIdentities(): HasMany
+    {
+        return $this->hasMany(ChannelIdentity::class, 'contact_id');
+    }
 }

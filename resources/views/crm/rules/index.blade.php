@@ -18,6 +18,7 @@
         <select name="channel" class="rounded border border-slate-300 px-3 py-1.5">
             <option value="whatsapp">WhatsApp</option>
             <option value="instagram">Instagram</option>
+            <option value="messenger">Messenger</option>
         </select>
         <select name="content_mode" class="rounded border border-slate-300 px-3 py-1.5">
             <option value="approved_template">approved_template</option>

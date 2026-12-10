@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\ChannelIdentity;
 use App\Models\Conversation;
 use App\Models\Lead;
 use App\Models\Message;
@@ -37,7 +38,7 @@ class LeadAndConversationApiController extends Controller
     public function createLead(Request $request, LeadService $leadService): JsonResponse
     {
         $data = $request->validate([
-            'source_channel' => 'required|in:whatsapp,instagram,facebook_lead_ads,website,manual,other',
+            'source_channel' => 'required|in:whatsapp,instagram,facebook_lead_ads,messenger,website,manual,other',
             'source_external_id' => 'nullable|string|max:190',
             'name' => 'nullable|string|max:190',
             'phone' => 'nullable|string|max:32',
@@ -148,7 +149,7 @@ class LeadAndConversationApiController extends Controller
         FollowupService $followupService
     ): JsonResponse {
         $data = $request->validate([
-            'channel' => 'required|in:whatsapp,instagram,website',
+            'channel' => 'required|in:whatsapp,instagram,messenger,website',
             'external_user_id' => 'required|string|max:190',
             'provider_account_id' => 'nullable|string|max:190',
             'provider_message_id' => 'required|string|max:190',
@@ -174,10 +175,16 @@ class LeadAndConversationApiController extends Controller
             ], 200);
         }
 
+        $resolvedName = $data['name'] ?? null;
+        if (empty($resolvedName) && empty($data['phone']) && $data['channel'] === 'messenger') {
+            $resolvedName = 'Messenger User ' . Str::substr($data['external_user_id'], -6);
+        }
+
         $leadRes = $leadService->createLead([
             'source_channel' => $data['channel'],
             'source_external_id' => $data['channel'] . '_' . $data['external_user_id'],
-            'name' => $data['name'] ?? null,
+            'page_id' => $data['channel'] === 'messenger' ? ($data['provider_account_id'] ?? null) : null,
+            'name' => $resolvedName,
             'phone' => $data['phone'] ?? ($data['channel'] === 'whatsapp' ? $data['external_user_id'] : null),
         ], null);
 
@@ -186,6 +193,19 @@ class LeadAndConversationApiController extends Controller
             $assignmentService->assignRoundRobin($lead->id, 'default', null);
             $lead->refresh();
         }
+
+        ChannelIdentity::query()->firstOrCreate(
+            [
+                'channel' => $data['channel'],
+                'provider_account_id' => trim((string) ($data['provider_account_id'] ?? '')),
+                'external_user_id' => $data['external_user_id'],
+            ],
+            [
+                'contact_id' => $lead->contact_id,
+                'verified_at' => now(),
+                'created_at' => now(),
+            ]
+        );
 
         $conv = Conversation::query()
             ->where('contact_id', $lead->contact_id)
@@ -203,6 +223,8 @@ class LeadAndConversationApiController extends Controller
                 'control_mode' => (bool) Setting::getVal('flag_ai_auto_send', false) ? 'ai_auto' : 'ai_draft',
                 'assigned_user_id' => $lead->owner_user_id,
             ]);
+        } elseif (empty($conv->provider_conversation_id)) {
+            $conv->update(['provider_conversation_id' => $data['external_user_id']]);
         }
 
         $msg = DB::transaction(function () use ($conv, $data, $msgKey) {
@@ -313,6 +335,14 @@ class LeadAndConversationApiController extends Controller
                 'message' => 'AI outbound blocked because conversation is in human/paused mode.',
                 'retryable' => false,
             ], 409);
+        }
+
+        if ($conv->channel === 'messenger' && empty($conv->provider_conversation_id)) {
+            return response()->json([
+                'code' => 'missing_psid',
+                'message' => 'Messenger PSID is missing on this conversation.',
+                'retryable' => false,
+            ], 422);
         }
 
         $msg = $convService->queueOutboundMessage(

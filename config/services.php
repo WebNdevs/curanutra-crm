@@ -38,6 +38,7 @@ return [
     'meta' => [
         'app_secret' => env('CN_META_APP_SECRET'),
         'verify_token' => env('CN_META_VERIFY_TOKEN'),
+        'page_access_token' => env('CN_META_PAGE_ACCESS_TOKEN'),
     ],
 
     'bridge' => [

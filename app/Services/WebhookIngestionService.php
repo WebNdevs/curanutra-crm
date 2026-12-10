@@ -42,7 +42,7 @@ class WebhookIngestionService
             ]);
 
             Outbox::query()->create([
-                'event_type' => 'webhook.received',
+                'event_type' => $provider === 'messenger' ? 'messenger.webhook.received' : 'webhook.received',
                 'aggregate_type' => 'webhook_event',
                 'aggregate_id' => $event->id,
                 'payload_json' => json_encode([

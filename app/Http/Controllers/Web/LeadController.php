@@ -225,7 +225,7 @@ class LeadController extends Controller
         }
 
         $data = $request->validate([
-            'channel' => 'required|in:whatsapp,instagram,facebook,email,sms,website,other',
+            'channel' => 'required|in:whatsapp,instagram,facebook,messenger,email,sms,website,other',
             'purpose' => 'required|in:service,marketing,follow_up,other',
             'status' => 'required|in:granted,withdrawn,not_granted,unknown',
             'wording_version' => 'nullable|string|max:100',

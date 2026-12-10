@@ -57,13 +57,14 @@ class OutboxDispatcherService
                 'lease_expires_at' => $now->copy()->addMinutes(2),
             ]);
 
+            $payload = json_decode((string) $row->payload_json, true) ?: [];
             $body = [
                 'outbox_id' => $row->id,
                 'event_type' => $row->event_type,
                 'aggregate_type' => $row->aggregate_type,
                 'aggregate_id' => $row->aggregate_id,
                 'idempotency_key' => $row->idempotency_key,
-                'payload' => json_decode((string) $row->payload_json, true) ?: [],
+                'payload' => $payload,
                 'sent_at_utc' => now('UTC')->toIso8601String(),
             ];
 
@@ -72,8 +73,13 @@ class OutboxDispatcherService
                 $headers['X-CuraNutra-Signature'] = hash_hmac('sha256', (string) json_encode($body), $secret);
             }
 
+            $isMessenger = str_starts_with($row->event_type, 'messenger.')
+                || (($payload['channel'] ?? null) === 'messenger')
+                || (($payload['provider'] ?? null) === 'messenger');
+            $webhookPath = $isMessenger ? '/webhook/curanutra-messenger' : '/webhook/curanutra-crm-outbox';
+
             try {
-                $response = Http::timeout(8)->withHeaders($headers)->post($baseUrl . '/webhook/curanutra-crm-outbox', $body);
+                $response = Http::timeout(8)->withHeaders($headers)->post($baseUrl . $webhookPath, $body);
 
                 if ($response->successful()) {
                     $row->update([

@@ -26,7 +26,7 @@ class RuleController extends Controller
             'name' => 'required|string|max:190',
             'trigger_type' => 'required|in:lead_created,no_reply_after_interval,callback_requested,manual_task',
             'delay_minutes' => 'required|integer|min:1|max:43200',
-            'channel' => 'required|in:whatsapp,instagram',
+            'channel' => 'required|in:whatsapp,instagram,messenger',
             'content_mode' => 'required|in:approved_template,approved_snippet,ai_grounded_draft',
             'content_ref' => 'nullable|string|max:190',
             'max_attempts' => 'required|integer|min:1|max:10',

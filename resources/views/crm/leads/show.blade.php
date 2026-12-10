@@ -24,7 +24,7 @@
         @if(!auth()->user()->hasRole('analyst'))
         <form method="post" action="{{ route('crm.leads.conversation', $lead->id) }}">
             @csrf
-            <input type="hidden" name="channel" value="{{ in_array($lead->source_channel, ['whatsapp','instagram','website']) ? $lead->source_channel : 'whatsapp' }}">
+            <input type="hidden" name="channel" value="{{ in_array($lead->source_channel, ['whatsapp','instagram','messenger','website']) ? $lead->source_channel : 'whatsapp' }}">
             <button type="submit" class="rounded bg-slate-800 hover:bg-slate-900 text-white px-3.5 py-2 text-sm cursor-pointer">Open / Start Conversation Thread</button>
         </form>
 
@@ -95,7 +95,7 @@
             <form method="post" action="{{ route('crm.leads.consents', $lead->id) }}" class="flex flex-wrap gap-2 mb-3">
                 @csrf
                 <select name="channel" class="rounded border border-slate-300 px-2 py-1 text-xs">
-                    <option value="whatsapp">whatsapp</option><option value="instagram">instagram</option><option value="website">website</option>
+                    <option value="whatsapp">whatsapp</option><option value="instagram">instagram</option><option value="messenger">messenger</option><option value="website">website</option>
                 </select>
                 <select name="purpose" class="rounded border border-slate-300 px-2 py-1 text-xs">
                     <option value="service">service</option><option value="follow_up">follow_up</option><option value="marketing">marketing</option>

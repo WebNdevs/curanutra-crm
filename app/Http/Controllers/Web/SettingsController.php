@@ -32,6 +32,7 @@ class SettingsController extends Controller
         $envSecrets = [
             'CN_META_APP_SECRET' => !empty(config('services.meta.app_secret')),
             'CN_META_VERIFY_TOKEN' => !empty(config('services.meta.verify_token')),
+            'CN_META_PAGE_ACCESS_TOKEN' => !empty(config('services.meta.page_access_token')),
             'CN_BRIDGE_HMAC_SECRET' => !empty(config('services.bridge.hmac_secret')),
             'CN_WC_CONSUMER_KEY' => !empty(config('services.woocommerce.consumer_key')),
             'MAIL_SMTP' => EmailReplyService::isLiveMailerConfigured(),

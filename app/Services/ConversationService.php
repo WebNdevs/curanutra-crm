@@ -12,10 +12,12 @@ use Illuminate\Support\Str;
 class ConversationService
 {
     public const VALID_MODES = ['ai_auto', 'ai_draft', 'human', 'paused'];
+    public const VALID_CHANNELS = ['whatsapp', 'instagram', 'messenger', 'website'];
+    public const VALID_DELIVERY_CHANNELS = ['email', 'whatsapp', 'instagram', 'messenger'];
 
     public function getOrCreateForLead(Lead $lead, string $channel = 'whatsapp'): Conversation
     {
-        if (!in_array($channel, ['whatsapp', 'instagram', 'website'], true)) {
+        if (!in_array($channel, self::VALID_CHANNELS, true)) {
             $channel = 'whatsapp';
         }
 
@@ -80,8 +82,12 @@ class ConversationService
                 'last_message_at' => $now,
             ]);
 
+            $outboxEventType = $targetChannel === 'messenger'
+                ? 'messenger.outbound.queued'
+                : 'message.outbound.queued';
+
             Outbox::query()->create([
-                'event_type' => 'message.outbound.queued',
+                'event_type' => $outboxEventType,
                 'aggregate_type' => 'message',
                 'aggregate_id' => $message->id,
                 'payload_json' => json_encode([
