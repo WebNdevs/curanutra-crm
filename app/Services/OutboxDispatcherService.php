@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Outbox;
 use App\Models\Setting;
+use App\Models\WebhookEvent;
 use Illuminate\Support\Facades\Http;
 
 class OutboxDispatcherService
@@ -58,25 +59,46 @@ class OutboxDispatcherService
             ]);
 
             $payload = json_decode((string) $row->payload_json, true) ?: [];
-            $body = [
-                'outbox_id' => $row->id,
-                'event_type' => $row->event_type,
-                'aggregate_type' => $row->aggregate_type,
-                'aggregate_id' => $row->aggregate_id,
-                'idempotency_key' => $row->idempotency_key,
-                'payload' => $payload,
-                'sent_at_utc' => now('UTC')->toIso8601String(),
-            ];
+            $isLeadgen = str_starts_with($row->event_type, 'facebook_lead_ads.')
+                || (($payload['provider'] ?? null) === 'facebook_lead_ads');
+
+            $leadgenEvent = null;
+            if ($isLeadgen) {
+                $leadgenEvent = WebhookEvent::query()->find($row->aggregate_id);
+                $decodedEvent = $leadgenEvent ? json_decode((string) $leadgenEvent->payload_redacted, true) : null;
+                if (!is_array($decodedEvent) || empty($decodedEvent)) {
+                    $row->update([
+                        'status' => 'dead_letter',
+                        'last_error_code' => 'missing_webhook_payload',
+                        'locked_by' => null,
+                        'locked_at' => null,
+                        'lease_expires_at' => null,
+                    ]);
+                    $failed++;
+                    continue;
+                }
+                $body = $decodedEvent;
+                $webhookPath = '/webhook/curanutra-fb-leadgen';
+            } else {
+                $body = [
+                    'outbox_id' => $row->id,
+                    'event_type' => $row->event_type,
+                    'aggregate_type' => $row->aggregate_type,
+                    'aggregate_id' => $row->aggregate_id,
+                    'idempotency_key' => $row->idempotency_key,
+                    'payload' => $payload,
+                    'sent_at_utc' => now('UTC')->toIso8601String(),
+                ];
+                $isMessenger = str_starts_with($row->event_type, 'messenger.')
+                    || (($payload['channel'] ?? null) === 'messenger')
+                    || (($payload['provider'] ?? null) === 'messenger');
+                $webhookPath = $isMessenger ? '/webhook/curanutra-messenger' : '/webhook/curanutra-crm-outbox';
+            }
 
             $headers = ['Accept' => 'application/json'];
             if ($secret !== '') {
                 $headers['X-CuraNutra-Signature'] = hash_hmac('sha256', (string) json_encode($body), $secret);
             }
-
-            $isMessenger = str_starts_with($row->event_type, 'messenger.')
-                || (($payload['channel'] ?? null) === 'messenger')
-                || (($payload['provider'] ?? null) === 'messenger');
-            $webhookPath = $isMessenger ? '/webhook/curanutra-messenger' : '/webhook/curanutra-crm-outbox';
 
             try {
                 $response = Http::timeout(8)->withHeaders($headers)->post($baseUrl . $webhookPath, $body);
@@ -89,6 +111,13 @@ class OutboxDispatcherService
                         'lease_expires_at' => null,
                         'last_error_code' => null,
                     ]);
+                    if ($leadgenEvent) {
+                        $leadgenEvent->update([
+                            'status' => 'processed',
+                            'processed_at' => now(),
+                            'last_error_code' => null,
+                        ]);
+                    }
                     $dispatched++;
                 } else {
                     $this->markRetryOrDeadLetter($row, 'http_' . $response->status());

@@ -41,8 +41,14 @@ class WebhookIngestionService
                 'received_at' => now(),
             ]);
 
+            $outboxEventType = match ($provider) {
+                'messenger' => 'messenger.webhook.received',
+                'facebook_lead_ads' => 'facebook_lead_ads.webhook.received',
+                default => 'webhook.received',
+            };
+
             Outbox::query()->create([
-                'event_type' => $provider === 'messenger' ? 'messenger.webhook.received' : 'webhook.received',
+                'event_type' => $outboxEventType,
                 'aggregate_type' => 'webhook_event',
                 'aggregate_id' => $event->id,
                 'payload_json' => json_encode([

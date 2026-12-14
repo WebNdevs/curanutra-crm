@@ -59,9 +59,14 @@ class WebhookIngressController extends Controller
             ], 422);
         }
 
-        $externalId = $this->resolveExternalEventId($request, $channel, $payload);
-        $eventType = $this->resolveEventType($channel, $payload);
-        $result = $ingestion->ingest($channel, Str::limit($externalId, 190, ''), $eventType, $payload);
+        // Meta uses one Page webhook URL for both Messenger and Lead Ads; route leadgen cleanly without mixing channels.
+        $effectiveChannel = ($channel === 'messenger' && $this->isLeadgenPayload($payload))
+            ? 'facebook_lead_ads'
+            : $channel;
+
+        $externalId = $this->resolveExternalEventId($request, $effectiveChannel, $payload);
+        $eventType = $this->resolveEventType($effectiveChannel, $payload);
+        $result = $ingestion->ingest($effectiveChannel, Str::limit($externalId, 190, ''), $eventType, $payload);
 
         return response()->json([
             'accepted' => true,
@@ -98,13 +103,47 @@ class WebhookIngressController extends Controller
             }
         }
 
+        if ($channel === 'facebook_lead_ads' && !empty($payload['entry']) && is_array($payload['entry'])) {
+            $entries = $payload['entry'];
+            if (count($entries) === 1 && !empty($entries[0]['changes']) && is_array($entries[0]['changes'])) {
+                $changes = $entries[0]['changes'];
+                if (count($changes) === 1 && ($changes[0]['field'] ?? '') === 'leadgen' && !empty($changes[0]['value']['leadgen_id'])) {
+                    return 'leadgen_' . (string) $changes[0]['value']['leadgen_id'];
+                }
+            }
+        }
+
         return hash('sha256', (string) $request->getContent());
+    }
+
+    private function isLeadgenPayload(array $payload): bool
+    {
+        if (($payload['object'] ?? '') !== 'page' || empty($payload['entry']) || !is_array($payload['entry'])) {
+            return false;
+        }
+
+        foreach ($payload['entry'] as $entry) {
+            if (!empty($entry['messaging'])) {
+                return false;
+            }
+            foreach (($entry['changes'] ?? []) as $change) {
+                if (($change['field'] ?? '') === 'leadgen') {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     private function resolveEventType(string $channel, array $payload): string
     {
         if (!empty($payload['event_type'])) {
             return (string) $payload['event_type'];
+        }
+
+        if ($channel === 'facebook_lead_ads' && $this->isLeadgenPayload($payload)) {
+            return 'facebook_lead_ads.leadgen';
         }
 
         if ($channel === 'messenger' && !empty($payload['entry'][0]['messaging'][0])) {

@@ -300,4 +300,82 @@ class MessengerIntegrationTest extends TestCase
             ->assertStatus(200)
             ->assertSeeText('CN_META_PAGE_ACCESS_TOKEN');
     }
+
+    public function test_page_webhook_routes_leadgen_to_n8n_fb_leadgen_without_mixing_messenger(): void
+    {
+        config(['services.meta.app_secret' => 'meta_messenger_secret_123']);
+        Setting::setVal('n8n_webhook_base_url', 'http://127.0.0.1:5678');
+
+        $plainToken = 'cn_leadgen_test_token_12345';
+        ServiceToken::query()->create([
+            'name' => 'n8n-leadgen-test',
+            'service_type' => 'n8n',
+            'token_hash' => hash('sha256', $plainToken),
+            'is_active' => true,
+        ]);
+        $headers = ['Authorization' => 'Bearer ' . $plainToken];
+
+        $leadgenPayload = json_encode([
+            'object' => 'page',
+            'entry' => [
+                [
+                    'id' => '100200300400',
+                    'time' => 1765700000,
+                    'changes' => [
+                        [
+                            'field' => 'leadgen',
+                            'value' => [
+                                'leadgen_id' => '999888777666',
+                                'page_id' => '100200300400',
+                                'form_id' => '555444333222',
+                                'ad_id' => '111222333444',
+                            ],
+                        ],
+                    ],
+                ],
+            ],
+        ]);
+        $sig = 'sha256=' . hash_hmac('sha256', $leadgenPayload, 'meta_messenger_secret_123');
+
+        // Meta sends leadgen to the shared Page callback URL (/api/v1/events/messenger)
+        $this->call('POST', '/api/v1/events/messenger', [], [], [], [
+            'CONTENT_TYPE' => 'application/json',
+            'HTTP_X_HUB_SIGNATURE_256' => $sig,
+        ], $leadgenPayload)->assertStatus(202)->assertJsonPath('duplicate', false);
+
+        // Replay is deduplicated on leadgen_id
+        $this->call('POST', '/api/v1/events/messenger', [], [], [], [
+            'CONTENT_TYPE' => 'application/json',
+            'HTTP_X_HUB_SIGNATURE_256' => $sig,
+        ], $leadgenPayload)->assertStatus(200)->assertJsonPath('duplicate', true);
+
+        $event = WebhookEvent::query()->where('provider', 'facebook_lead_ads')->first();
+        $this->assertNotNull($event);
+        $this->assertEquals('leadgen_999888777666', $event->external_event_id);
+        $this->assertEquals('facebook_lead_ads.leadgen', $event->event_type);
+
+        $outbox = Outbox::query()->where('aggregate_id', $event->id)->first();
+        $this->assertNotNull($outbox);
+        $this->assertEquals('facebook_lead_ads.webhook.received', $outbox->event_type);
+
+        // Neither WhatsApp nor Messenger outbox polls steal leadgen items
+        $this->withHeaders($headers)->getJson('/api/v1/outbox/pending?limit=10&worker=n8n')
+            ->assertStatus(200)->assertJsonCount(0, 'items');
+        $this->withHeaders($headers)->getJson('/api/v1/outbox/pending?limit=10&worker=n8n-messenger&channel=messenger')
+            ->assertStatus(200)->assertJsonCount(0, 'items');
+
+        // OutboxDispatcherService forwards the exact Meta entry payload to /webhook/curanutra-fb-leadgen
+        Http::fake(['http://127.0.0.1:5678/*' => Http::response(['ok' => true], 200)]);
+        $dispatchRes = (new OutboxDispatcherService())->dispatchPending(10);
+        $this->assertEquals(1, $dispatchRes['dispatched']);
+
+        Http::assertSent(function (HttpClientRequest $req) {
+            $data = $req->data();
+            return $req->url() === 'http://127.0.0.1:5678/webhook/curanutra-fb-leadgen'
+                && ($data['entry'][0]['changes'][0]['value']['leadgen_id'] ?? null) === '999888777666';
+        });
+
+        $this->assertEquals('published', $outbox->fresh()->status);
+        $this->assertEquals('processed', $event->fresh()->status);
+    }
 }
