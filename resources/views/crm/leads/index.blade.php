@@ -55,7 +55,7 @@
                 <th class="p-3">Channel</th>
                 <th class="p-3">Owner</th>
                 <th class="p-3">Status</th>
-                <th class="p-3">Created (UTC)</th>
+                <th class="p-3">Created (IST)</th>
                 <th class="p-3"></th>
             </tr>
         </thead>
@@ -69,7 +69,7 @@
                     <td class="p-3">{{ $lead->source_channel }}</td>
                     <td class="p-3">{{ $lead->owner?->name ?: 'Unassigned' }}</td>
                     <td class="p-3"><span class="px-2 py-0.5 rounded-full text-xs font-semibold bg-slate-100 uppercase">{{ $lead->status }}</span></td>
-                    <td class="p-3 text-xs text-slate-500">{{ $lead->created_at?->format('Y-m-d H:i') }}</td>
+                    <td class="p-3 text-xs text-slate-500">{{ \App\Support\DisplayTime::format($lead->created_at, 'Y-m-d H:i', '') }}</td>
                     <td class="p-3 text-right">
                         <a href="{{ route('crm.leads.show', $lead->id) }}" class="rounded border border-slate-300 px-2.5 py-1 text-xs font-medium hover:bg-slate-100">Open</a>
                     </td>

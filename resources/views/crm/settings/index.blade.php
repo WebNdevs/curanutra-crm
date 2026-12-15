@@ -60,7 +60,7 @@
                         <tr class="border-b last:border-0">
                             <td class="p-2 font-medium">{{ $t->name }}</td>
                             <td class="p-2">{{ $t->service_type }}</td>
-                            <td class="p-2">{{ $t->last_used_at?->format('Y-m-d H:i') ?: 'Never' }}</td>
+                            <td class="p-2">{{ \App\Support\DisplayTime::format($t->last_used_at) ?: 'Never' }}</td>
                             <td class="p-2">{{ $t->is_active ? 'Active' : 'Revoked' }}</td>
                             <td class="p-2 text-right">
                                 @if($t->is_active)

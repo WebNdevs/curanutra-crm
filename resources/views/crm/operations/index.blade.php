@@ -16,7 +16,7 @@
             <tbody>
                 @forelse($webhooks as $w)
                     <tr class="border-b last:border-0">
-                        <td class="p-3">#{{ $w->id }}</td><td class="p-3">{{ $w->provider }}</td><td class="p-3 font-mono text-xs">{{ $w->event_type }}</td><td class="p-3 font-mono text-xs">{{ $w->external_event_id }}</td><td class="p-3">{{ $w->status }}</td><td class="p-3 text-xs">{{ $w->received_at }}</td>
+                        <td class="p-3">#{{ $w->id }}</td><td class="p-3">{{ $w->provider }}</td><td class="p-3 font-mono text-xs">{{ $w->event_type }}</td><td class="p-3 font-mono text-xs">{{ $w->external_event_id }}</td><td class="p-3">{{ $w->status }}</td><td class="p-3 text-xs">{{ \App\Support\DisplayTime::format($w->received_at) }}</td>
                         <td class="p-3 text-right"><form method="post" action="{{ route('crm.operations.webhooks.requeue', $w->id) }}">@csrf<button type="submit" class="rounded border px-2 py-1 text-xs cursor-pointer">Replay</button></form></td>
                     </tr>
                 @empty
@@ -32,7 +32,7 @@
             <tbody>
                 @forelse($outbox as $o)
                     <tr class="border-b last:border-0">
-                        <td class="p-3">#{{ $o->id }}</td><td class="p-3 font-mono text-xs">{{ $o->event_type }}</td><td class="p-3">{{ $o->aggregate_type }} #{{ $o->aggregate_id }}</td><td class="p-3">{{ $o->status }}</td><td class="p-3">{{ $o->attempts }}</td><td class="p-3 text-xs">{{ $o->created_at }}</td>
+                        <td class="p-3">#{{ $o->id }}</td><td class="p-3 font-mono text-xs">{{ $o->event_type }}</td><td class="p-3">{{ $o->aggregate_type }} #{{ $o->aggregate_id }}</td><td class="p-3">{{ $o->status }}</td><td class="p-3">{{ $o->attempts }}</td><td class="p-3 text-xs">{{ \App\Support\DisplayTime::format($o->created_at) }}</td>
                         <td class="p-3 text-right">
                             @if($o->status !== 'published')
                             <form method="post" action="{{ route('crm.operations.outbox.requeue', $o->id) }}">@csrf<button type="submit" class="rounded border px-2 py-1 text-xs cursor-pointer">Requeue</button></form>
@@ -51,7 +51,7 @@
             <thead class="bg-slate-50 border-b text-left"><tr><th class="p-3">ID</th><th class="p-3">Conv</th><th class="p-3">Model</th><th class="p-3">Lang / Intent</th><th class="p-3">Confidence</th><th class="p-3">Decision</th><th class="p-3">Created</th></tr></thead>
             <tbody>
                 @forelse($aiRuns as $r)
-                    <tr class="border-b last:border-0"><td class="p-3">#{{ $r->id }}</td><td class="p-3">#{{ $r->conversation_id }}</td><td class="p-3 font-mono text-xs">{{ $r->model }}</td><td class="p-3">{{ $r->detected_language }} / {{ $r->intent }}</td><td class="p-3">{{ $r->confidence }}</td><td class="p-3">{{ $r->decision }}</td><td class="p-3 text-xs">{{ $r->created_at }}</td></tr>
+                    <tr class="border-b last:border-0"><td class="p-3">#{{ $r->id }}</td><td class="p-3">#{{ $r->conversation_id }}</td><td class="p-3 font-mono text-xs">{{ $r->model }}</td><td class="p-3">{{ $r->detected_language }} / {{ $r->intent }}</td><td class="p-3">{{ $r->confidence }}</td><td class="p-3">{{ $r->decision }}</td><td class="p-3 text-xs">{{ \App\Support\DisplayTime::format($r->created_at) }}</td></tr>
                 @empty
                     <tr><td colspan="7" class="p-5 text-center text-slate-500">No AI runs recorded yet.</td></tr>
                 @endforelse
@@ -64,7 +64,7 @@
             <thead class="bg-slate-50 border-b text-left"><tr><th class="p-3">ID</th><th class="p-3">Actor</th><th class="p-3">Action</th><th class="p-3">Entity</th><th class="p-3">Metadata (Redacted)</th><th class="p-3">Timestamp</th></tr></thead>
             <tbody>
                 @forelse($audits as $a)
-                    <tr class="border-b last:border-0"><td class="p-3">#{{ $a->id }}</td><td class="p-3">{{ $a->actor_type }} {{ $a->actor_id ? '#' . $a->actor_id : '' }}</td><td class="p-3 font-mono text-xs">{{ $a->action }}</td><td class="p-3">{{ $a->entity_type }} {{ $a->entity_id ? '#' . $a->entity_id : '' }}</td><td class="p-3 font-mono text-xs">{{ $a->metadata_redacted_json }}</td><td class="p-3 text-xs">{{ $a->created_at }}</td></tr>
+                    <tr class="border-b last:border-0"><td class="p-3">#{{ $a->id }}</td><td class="p-3">{{ $a->actor_type }} {{ $a->actor_id ? '#' . $a->actor_id : '' }}</td><td class="p-3 font-mono text-xs">{{ $a->action }}</td><td class="p-3">{{ $a->entity_type }} {{ $a->entity_id ? '#' . $a->entity_id : '' }}</td><td class="p-3 font-mono text-xs">{{ $a->metadata_redacted_json }}</td><td class="p-3 text-xs">{{ \App\Support\DisplayTime::format($a->created_at) }}</td></tr>
                 @empty
                     <tr><td colspan="6" class="p-5 text-center text-slate-500">No audit entries yet.</td></tr>
                 @endforelse

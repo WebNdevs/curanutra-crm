@@ -12,6 +12,7 @@ use App\Services\AuditService;
 use App\Services\ConversationService;
 use App\Services\LeadService;
 use App\Services\WooCommerceService;
+use App\Support\DisplayTime;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -121,7 +122,7 @@ class LeadController extends Controller
 
         return response()->streamDownload(function () use ($leads, $safeCell) {
             $out = fopen('php://output', 'w');
-            fputcsv($out, ['Lead ID', 'Name', 'Phone', 'Email', 'Channel', 'Status', 'Owner', 'Order ID', 'Created UTC']);
+            fputcsv($out, ['Lead ID', 'Name', 'Phone', 'Email', 'Channel', 'Status', 'Owner', 'Order ID', 'Created IST']);
             foreach ($leads as $l) {
                 fputcsv($out, [
                     $l->id,
@@ -132,7 +133,7 @@ class LeadController extends Controller
                     $l->status,
                     $safeCell($l->owner?->name),
                     $l->converted_order_id ?? '',
-                    $l->created_at?->toIso8601String() ?? '',
+                    DisplayTime::format($l->created_at, 'Y-m-d H:i:s', ''),
                 ]);
             }
             fclose($out);

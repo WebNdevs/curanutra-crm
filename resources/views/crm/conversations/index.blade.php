@@ -81,7 +81,7 @@
                             @if($deliveryCh)
                                 <span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-900 uppercase font-semibold">{{ $deliveryCh }}</span>
                             @endif
-                            <span>{{ $m->created_at?->format('Y-m-d H:i') }} UTC</span>
+                            <span>{{ \App\Support\DisplayTime::format($m->created_at) }}</span>
                             <span class="px-1.5 py-0.5 rounded uppercase {{ $m->provider_status === 'failed' ? 'bg-red-100 text-red-800' : 'bg-slate-200 text-slate-700' }}">{{ $m->provider_status }}</span>
                         </div>
                         @if($emailSubj)

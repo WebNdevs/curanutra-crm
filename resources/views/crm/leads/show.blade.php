@@ -80,7 +80,7 @@
             <ul class="divide-y text-sm">
                 @forelse($lead->notes as $n)
                     <li class="py-2">
-                        <div class="text-xs text-slate-400">{{ $n->author?->name ?? 'System' }} · {{ $n->created_at?->format('Y-m-d H:i') }} UTC</div>
+                        <div class="text-xs text-slate-400">{{ $n->author?->name ?? 'System' }} · {{ \App\Support\DisplayTime::format($n->created_at) }}</div>
                         <div class="mt-0.5">{{ $n->note }}</div>
                     </li>
                 @empty
@@ -109,7 +109,7 @@
             @endif
             <ul class="divide-y text-xs">
                 @forelse($lead->contact?->consents ?? [] as $cs)
-                    <li class="py-1.5">{{ $cs->channel }} / {{ $cs->purpose }} — <span class="font-semibold uppercase">{{ $cs->status }}</span> ({{ $cs->created_at?->format('Y-m-d H:i') }} UTC)</li>
+                    <li class="py-1.5">{{ $cs->channel }} / {{ $cs->purpose }} — <span class="font-semibold uppercase">{{ $cs->status }}</span> ({{ \App\Support\DisplayTime::format($cs->created_at) }})</li>
                 @empty
                     <li class="py-1.5 text-slate-500">No consent records yet.</li>
                 @endforelse
@@ -134,7 +134,7 @@
             <h2 class="text-base font-semibold mb-2">Assignment History</h2>
             <ul class="divide-y text-xs">
                 @forelse($lead->assignments as $as)
-                    <li class="py-1.5"><span class="font-semibold">{{ $as->assignment_type }}</span> → {{ $as->assignee?->name ?: 'Unassigned' }} ({{ $as->reason }} · {{ $as->created_at?->format('Y-m-d H:i') }} UTC)</li>
+                    <li class="py-1.5"><span class="font-semibold">{{ $as->assignment_type }}</span> → {{ $as->assignee?->name ?: 'Unassigned' }} ({{ $as->reason }} · {{ \App\Support\DisplayTime::format($as->created_at) }})</li>
                 @empty
                     <li class="py-1.5 text-slate-500">No assignments yet.</li>
                 @endforelse

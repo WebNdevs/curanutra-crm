@@ -11,6 +11,7 @@ use App\Models\Setting;
 use App\Models\User;
 use App\Models\WebhookEvent;
 use App\Services\OutboxDispatcherService;
+use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request as HttpClientRequest;
 use Illuminate\Support\Facades\Hash;
@@ -286,11 +287,16 @@ class MessengerIntegrationTest extends TestCase
             'sender_type' => 'ai',
         ])->assertStatus(422)->assertJsonPath('code', 'missing_psid');
 
-        // 7. CRM Web Inbox, Lead Inbox & Settings render Messenger cleanly
+        // 7. CRM Web Inbox, Lead Inbox & Settings render Messenger cleanly (in Asia/Kolkata IST)
+        $conv->messages()->where('provider_message_id', 'm_fb_text_1')->update([
+            'created_at' => Carbon::create(2026, 12, 15, 5, 24, 0, 'UTC'),
+        ]);
+
         $this->actingAs($admin)->get("/conversations?channel=messenger&conv_id={$convId}")
             ->assertStatus(200)
             ->assertSeeText('Facebook Messenger')
-            ->assertSeeText('Queue Messenger Reply');
+            ->assertSeeText('Queue Messenger Reply')
+            ->assertSeeText('2026-12-15 10:54 IST');
 
         $this->actingAs($admin)->get('/leads?source=messenger')
             ->assertStatus(200)

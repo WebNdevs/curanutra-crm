@@ -64,11 +64,11 @@
     <div class="px-5 py-3 border-b font-semibold text-sm">Scheduled & Recent Jobs</div>
     <table class="w-full text-sm">
         <thead class="bg-slate-50 border-b text-left text-slate-600">
-            <tr><th class="p-3">Job</th><th class="p-3">Rule</th><th class="p-3">Lead</th><th class="p-3">Status</th><th class="p-3">Due At (UTC)</th></tr>
+            <tr><th class="p-3">Job</th><th class="p-3">Rule</th><th class="p-3">Lead</th><th class="p-3">Status</th><th class="p-3">Due At (IST)</th></tr>
         </thead>
         <tbody>
             @forelse($jobs as $j)
-                <tr class="border-b last:border-0"><td class="p-3">#{{ $j->id }}</td><td class="p-3">#{{ $j->rule_id }}</td><td class="p-3">#{{ $j->lead_id }}</td><td class="p-3">{{ $j->status }}</td><td class="p-3">{{ $j->due_at }}</td></tr>
+                <tr class="border-b last:border-0"><td class="p-3">#{{ $j->id }}</td><td class="p-3">#{{ $j->rule_id }}</td><td class="p-3">#{{ $j->lead_id }}</td><td class="p-3">{{ $j->status }}</td><td class="p-3">{{ \App\Support\DisplayTime::format($j->due_at) }}</td></tr>
             @empty
                 <tr><td colspan="5" class="p-5 text-center text-slate-500">No follow-up jobs queued.</td></tr>
             @endforelse
