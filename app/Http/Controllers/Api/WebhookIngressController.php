@@ -59,8 +59,8 @@ class WebhookIngressController extends Controller
             ], 422);
         }
 
-        // Meta uses one Page webhook URL for both Messenger and Lead Ads; route leadgen cleanly without mixing channels.
-        $effectiveChannel = ($channel === 'messenger' && $this->isLeadgenPayload($payload))
+        // Meta uses one Page/IG webhook URL for Messenger/IG and Lead Ads; route leadgen cleanly without mixing channels.
+        $effectiveChannel = (in_array($channel, ['messenger', 'instagram'], true) && $this->isLeadgenPayload($payload))
             ? 'facebook_lead_ads'
             : $channel;
 
@@ -118,7 +118,7 @@ class WebhookIngressController extends Controller
 
     private function isLeadgenPayload(array $payload): bool
     {
-        if (($payload['object'] ?? '') !== 'page' || empty($payload['entry']) || !is_array($payload['entry'])) {
+        if (!in_array($payload['object'] ?? '', ['page', 'instagram'], true) || empty($payload['entry']) || !is_array($payload['entry'])) {
             return false;
         }
 

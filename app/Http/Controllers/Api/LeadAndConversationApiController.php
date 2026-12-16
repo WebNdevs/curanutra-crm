@@ -47,6 +47,7 @@ class LeadAndConversationApiController extends Controller
             'utm_source' => 'nullable|string|max:120',
             'utm_medium' => 'nullable|string|max:120',
             'utm_campaign' => 'nullable|string|max:190',
+            'page_id' => 'nullable|string|max:190',
             'campaign_id' => 'nullable|string|max:190',
             'ad_id' => 'nullable|string|max:190',
             'form_id' => 'nullable|string|max:190',

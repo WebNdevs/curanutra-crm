@@ -375,11 +375,48 @@ class MessengerIntegrationTest extends TestCase
         $dispatchRes = (new OutboxDispatcherService())->dispatchPending(10);
         $this->assertEquals(1, $dispatchRes['dispatched']);
 
-        Http::assertSent(function (HttpClientRequest $req) {
+        Http::assertSent(function (HttpClientRequest $req) use ($event) {
             $data = $req->data();
             return $req->url() === 'http://127.0.0.1:5678/webhook/curanutra-fb-leadgen'
+                && ($req->header('X-CuraNutra-Webhook-Event-Id')[0] ?? null) === (string) $event->id
                 && ($data['entry'][0]['changes'][0]['value']['leadgen_id'] ?? null) === '999888777666';
         });
+
+        // Instagram Lead Ads payload also routes cleanly and accepts page_id on lead creation
+        $igLeadgenPayload = json_encode([
+            'object' => 'instagram',
+            'entry' => [
+                [
+                    'id' => '178414000000',
+                    'time' => 1765700100,
+                    'changes' => [
+                        [
+                            'field' => 'leadgen',
+                            'value' => [
+                                'leadgen_id' => '888777666555',
+                                'page_id' => '100200300400',
+                                'form_id' => '555444333222',
+                                'ad_id' => '111222333444',
+                            ],
+                        ],
+                    ],
+                ],
+            ],
+        ]);
+        $igSig = 'sha256=' . hash_hmac('sha256', $igLeadgenPayload, 'meta_messenger_secret_123');
+        $this->call('POST', '/api/v1/events/instagram', [], [], [], [
+            'CONTENT_TYPE' => 'application/json',
+            'HTTP_X_HUB_SIGNATURE_256' => $igSig,
+        ], $igLeadgenPayload)->assertStatus(202)->assertJsonPath('duplicate', false);
+
+        $this->withHeaders($headers)->postJson('/api/v1/leads', [
+            'source_channel' => 'instagram',
+            'source_external_id' => '888777666555',
+            'page_id' => '100200300400',
+            'name' => 'IG Lead',
+            'phone' => '9876543211',
+        ])->assertStatus(201);
+        $this->assertEquals('100200300400', Lead::query()->where('source_external_id', '888777666555')->first()?->page_id);
 
         $this->assertEquals('published', $outbox->fresh()->status);
         $this->assertEquals('processed', $event->fresh()->status);

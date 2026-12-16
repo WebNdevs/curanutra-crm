@@ -96,6 +96,10 @@ class OutboxDispatcherService
             }
 
             $headers = ['Accept' => 'application/json'];
+            if ($isLeadgen && $leadgenEvent) {
+                $headers['X-CuraNutra-Webhook-Event-Id'] = (string) $leadgenEvent->id;
+                $headers['X-CuraNutra-Outbox-Id'] = (string) $row->id;
+            }
             if ($secret !== '') {
                 $headers['X-CuraNutra-Signature'] = hash_hmac('sha256', (string) json_encode($body), $secret);
             }
