@@ -383,5 +383,24 @@ class MessengerIntegrationTest extends TestCase
 
         $this->assertEquals('published', $outbox->fresh()->status);
         $this->assertEquals('processed', $event->fresh()->status);
+
+        $admin = User::query()->create([
+            'name' => 'Ops Admin',
+            'email' => 'ops-admin@curanutra.in',
+            'role' => 'admin',
+            'team_id' => 1,
+            'is_active' => true,
+            'password' => Hash::make('VeryStrongPass#2026'),
+        ]);
+
+        $this->actingAs($admin)->get("/operations?tab=webhooks&event_id={$event->id}")
+            ->assertStatus(200)
+            ->assertSeeText("Webhook Event #{$event->id} — Full Details")
+            ->assertSeeText('999888777666');
+
+        $this->actingAs($admin)->get("/operations?tab=outbox&outbox_id={$outbox->id}")
+            ->assertStatus(200)
+            ->assertSeeText("Outbox Item #{$outbox->id} — Full Details")
+            ->assertSeeText('facebook_lead_ads.webhook.received');
     }
 }

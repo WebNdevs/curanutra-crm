@@ -10,14 +10,46 @@
 </div>
 
 @if($tab === 'webhooks')
+    @if(!empty($selectedWebhook))
+        <div class="bg-white rounded-lg border border-emerald-300 p-5 mb-5 text-sm">
+            <div class="flex items-center justify-between gap-3 pb-3 border-b mb-3">
+                <h2 class="text-base font-semibold text-slate-900">Webhook Event #{{ $selectedWebhook->id }} — Full Details</h2>
+                <a href="{{ route('crm.operations.index', ['tab' => 'webhooks']) }}" class="rounded border border-slate-300 px-2.5 py-1 text-xs hover:bg-slate-50">Close</a>
+            </div>
+            <dl class="grid grid-cols-2 md:grid-cols-4 gap-3 text-xs mb-3">
+                <div><dt class="text-slate-500">Provider</dt><dd class="font-medium mt-0.5">{{ $selectedWebhook->provider }}</dd></div>
+                <div><dt class="text-slate-500">Event Type</dt><dd class="font-mono mt-0.5">{{ $selectedWebhook->event_type }}</dd></div>
+                <div><dt class="text-slate-500">Status</dt><dd class="font-semibold uppercase mt-0.5">{{ $selectedWebhook->status }}</dd></div>
+                <div><dt class="text-slate-500">Attempts</dt><dd class="mt-0.5">{{ $selectedWebhook->attempts }}</dd></div>
+                <div class="col-span-2"><dt class="text-slate-500">External ID</dt><dd class="font-mono break-all mt-0.5">{{ $selectedWebhook->external_event_id }}</dd></div>
+                <div><dt class="text-slate-500">Received</dt><dd class="mt-0.5">{{ \App\Support\DisplayTime::format($selectedWebhook->received_at) ?: '—' }}</dd></div>
+                <div><dt class="text-slate-500">Processed</dt><dd class="mt-0.5">{{ \App\Support\DisplayTime::format($selectedWebhook->processed_at) ?: '—' }}</dd></div>
+                <div><dt class="text-slate-500">Next Attempt</dt><dd class="mt-0.5">{{ \App\Support\DisplayTime::format($selectedWebhook->next_attempt_at) ?: '—' }}</dd></div>
+                <div><dt class="text-slate-500">Last Error</dt><dd class="font-mono text-red-700 mt-0.5">{{ $selectedWebhook->last_error_code ?: '—' }}</dd></div>
+                <div class="col-span-2"><dt class="text-slate-500">Payload Hash</dt><dd class="font-mono break-all text-slate-600 mt-0.5">{{ $selectedWebhook->payload_hash }}</dd></div>
+            </dl>
+            <div class="text-xs font-semibold text-slate-600 mb-1">Payload (Redacted JSON)</div>
+            <pre class="rounded bg-slate-900 text-slate-100 p-3 text-xs overflow-x-auto max-h-96">{{ $selectedWebhookPayload }}</pre>
+        </div>
+    @endif
     <div class="bg-white rounded-lg border border-slate-200 overflow-x-auto">
         <table class="w-full text-sm">
-            <thead class="bg-slate-50 border-b text-left"><tr><th class="p-3">ID</th><th class="p-3">Provider</th><th class="p-3">Event Type</th><th class="p-3">External ID</th><th class="p-3">Status</th><th class="p-3">Received</th><th class="p-3"></th></tr></thead>
+            <thead class="bg-slate-50 border-b text-left"><tr><th class="p-3">ID</th><th class="p-3">Provider</th><th class="p-3">Event Type</th><th class="p-3">External ID</th><th class="p-3">Status</th><th class="p-3">Received</th><th class="p-3 text-right">Actions</th></tr></thead>
             <tbody>
                 @forelse($webhooks as $w)
-                    <tr class="border-b last:border-0">
-                        <td class="p-3">#{{ $w->id }}</td><td class="p-3">{{ $w->provider }}</td><td class="p-3 font-mono text-xs">{{ $w->event_type }}</td><td class="p-3 font-mono text-xs">{{ $w->external_event_id }}</td><td class="p-3">{{ $w->status }}</td><td class="p-3 text-xs">{{ \App\Support\DisplayTime::format($w->received_at) }}</td>
-                        <td class="p-3 text-right"><form method="post" action="{{ route('crm.operations.webhooks.requeue', $w->id) }}">@csrf<button type="submit" class="rounded border px-2 py-1 text-xs cursor-pointer">Replay</button></form></td>
+                    <tr class="border-b last:border-0 hover:bg-slate-50 {{ $selectedWebhook && $selectedWebhook->id === $w->id ? 'bg-emerald-50' : '' }}">
+                        <td class="p-3"><a href="{{ route('crm.operations.index', ['tab' => 'webhooks', 'event_id' => $w->id]) }}" class="font-medium text-emerald-800 hover:underline">#{{ $w->id }}</a></td>
+                        <td class="p-3">{{ $w->provider }}</td>
+                        <td class="p-3 font-mono text-xs"><a href="{{ route('crm.operations.index', ['tab' => 'webhooks', 'event_id' => $w->id]) }}" class="hover:underline">{{ $w->event_type }}</a></td>
+                        <td class="p-3 font-mono text-xs">{{ $w->external_event_id }}</td>
+                        <td class="p-3">{{ $w->status }}</td>
+                        <td class="p-3 text-xs">{{ \App\Support\DisplayTime::format($w->received_at) }}</td>
+                        <td class="p-3 text-right">
+                            <div class="inline-flex items-center gap-1.5">
+                                <a href="{{ route('crm.operations.index', ['tab' => 'webhooks', 'event_id' => $w->id]) }}" class="rounded border border-slate-300 bg-white px-2 py-1 text-xs hover:bg-slate-50">Details</a>
+                                <form method="post" action="{{ route('crm.operations.webhooks.requeue', $w->id) }}">@csrf<button type="submit" class="rounded border border-slate-300 bg-white px-2 py-1 text-xs hover:bg-slate-50 cursor-pointer">Replay</button></form>
+                            </div>
+                        </td>
                     </tr>
                 @empty
                     <tr><td colspan="7" class="p-5 text-center text-slate-500">No webhook events yet.</td></tr>
@@ -26,17 +58,46 @@
         </table>
     </div>
 @elseif($tab === 'outbox')
+    @if(!empty($selectedOutbox))
+        <div class="bg-white rounded-lg border border-emerald-300 p-5 mb-5 text-sm">
+            <div class="flex items-center justify-between gap-3 pb-3 border-b mb-3">
+                <h2 class="text-base font-semibold text-slate-900">Outbox Item #{{ $selectedOutbox->id }} — Full Details</h2>
+                <a href="{{ route('crm.operations.index', ['tab' => 'outbox']) }}" class="rounded border border-slate-300 px-2.5 py-1 text-xs hover:bg-slate-50">Close</a>
+            </div>
+            <dl class="grid grid-cols-2 md:grid-cols-4 gap-3 text-xs mb-3">
+                <div><dt class="text-slate-500">Event Type</dt><dd class="font-mono mt-0.5">{{ $selectedOutbox->event_type }}</dd></div>
+                <div><dt class="text-slate-500">Aggregate</dt><dd class="mt-0.5">{{ $selectedOutbox->aggregate_type }} #{{ $selectedOutbox->aggregate_id }}</dd></div>
+                <div><dt class="text-slate-500">Status</dt><dd class="font-semibold uppercase mt-0.5">{{ $selectedOutbox->status }}</dd></div>
+                <div><dt class="text-slate-500">Attempts</dt><dd class="mt-0.5">{{ $selectedOutbox->attempts }}</dd></div>
+                <div class="col-span-2"><dt class="text-slate-500">Idempotency Key</dt><dd class="font-mono break-all mt-0.5">{{ $selectedOutbox->idempotency_key }}</dd></div>
+                <div><dt class="text-slate-500">Created</dt><dd class="mt-0.5">{{ \App\Support\DisplayTime::format($selectedOutbox->created_at) ?: '—' }}</dd></div>
+                <div><dt class="text-slate-500">Next Attempt</dt><dd class="mt-0.5">{{ \App\Support\DisplayTime::format($selectedOutbox->next_attempt_at) ?: '—' }}</dd></div>
+                <div><dt class="text-slate-500">Locked By</dt><dd class="font-mono mt-0.5">{{ $selectedOutbox->locked_by ?: '—' }}</dd></div>
+                <div class="col-span-3"><dt class="text-slate-500">Last Error</dt><dd class="font-mono text-red-700 mt-0.5">{{ $selectedOutbox->last_error_code ?: '—' }}</dd></div>
+            </dl>
+            <div class="text-xs font-semibold text-slate-600 mb-1">Payload (Redacted JSON)</div>
+            <pre class="rounded bg-slate-900 text-slate-100 p-3 text-xs overflow-x-auto max-h-96">{{ $selectedOutboxPayload }}</pre>
+        </div>
+    @endif
     <div class="bg-white rounded-lg border border-slate-200 overflow-x-auto">
         <table class="w-full text-sm">
-            <thead class="bg-slate-50 border-b text-left"><tr><th class="p-3">ID</th><th class="p-3">Event</th><th class="p-3">Aggregate</th><th class="p-3">Status</th><th class="p-3">Attempts</th><th class="p-3">Created</th><th class="p-3"></th></tr></thead>
+            <thead class="bg-slate-50 border-b text-left"><tr><th class="p-3">ID</th><th class="p-3">Event</th><th class="p-3">Aggregate</th><th class="p-3">Status</th><th class="p-3">Attempts</th><th class="p-3">Created</th><th class="p-3 text-right">Actions</th></tr></thead>
             <tbody>
                 @forelse($outbox as $o)
-                    <tr class="border-b last:border-0">
-                        <td class="p-3">#{{ $o->id }}</td><td class="p-3 font-mono text-xs">{{ $o->event_type }}</td><td class="p-3">{{ $o->aggregate_type }} #{{ $o->aggregate_id }}</td><td class="p-3">{{ $o->status }}</td><td class="p-3">{{ $o->attempts }}</td><td class="p-3 text-xs">{{ \App\Support\DisplayTime::format($o->created_at) }}</td>
+                    <tr class="border-b last:border-0 hover:bg-slate-50 {{ $selectedOutbox && $selectedOutbox->id === $o->id ? 'bg-emerald-50' : '' }}">
+                        <td class="p-3"><a href="{{ route('crm.operations.index', ['tab' => 'outbox', 'outbox_id' => $o->id]) }}" class="font-medium text-emerald-800 hover:underline">#{{ $o->id }}</a></td>
+                        <td class="p-3 font-mono text-xs"><a href="{{ route('crm.operations.index', ['tab' => 'outbox', 'outbox_id' => $o->id]) }}" class="hover:underline">{{ $o->event_type }}</a></td>
+                        <td class="p-3">{{ $o->aggregate_type }} #{{ $o->aggregate_id }}</td>
+                        <td class="p-3">{{ $o->status }}</td>
+                        <td class="p-3">{{ $o->attempts }}</td>
+                        <td class="p-3 text-xs">{{ \App\Support\DisplayTime::format($o->created_at) }}</td>
                         <td class="p-3 text-right">
-                            @if($o->status !== 'published')
-                            <form method="post" action="{{ route('crm.operations.outbox.requeue', $o->id) }}">@csrf<button type="submit" class="rounded border px-2 py-1 text-xs cursor-pointer">Requeue</button></form>
-                            @endif
+                            <div class="inline-flex items-center gap-1.5">
+                                <a href="{{ route('crm.operations.index', ['tab' => 'outbox', 'outbox_id' => $o->id]) }}" class="rounded border border-slate-300 bg-white px-2 py-1 text-xs hover:bg-slate-50">Details</a>
+                                @if($o->status !== 'published')
+                                <form method="post" action="{{ route('crm.operations.outbox.requeue', $o->id) }}">@csrf<button type="submit" class="rounded border border-slate-300 bg-white px-2 py-1 text-xs hover:bg-slate-50 cursor-pointer">Requeue</button></form>
+                                @endif
+                            </div>
                         </td>
                     </tr>
                 @empty
