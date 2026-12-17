@@ -60,7 +60,7 @@ class LeadService
         if (strlen($digits) === 12 && str_starts_with($digits, '91')) {
             return '+' . $digits;
         }
-        return '+' . $digits;
+        return '+' . substr($digits, 0, 31);
     }
 
     public static function maskPhone(?string $phone): string

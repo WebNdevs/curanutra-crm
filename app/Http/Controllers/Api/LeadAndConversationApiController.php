@@ -41,7 +41,7 @@ class LeadAndConversationApiController extends Controller
             'source_channel' => 'required|in:whatsapp,instagram,facebook_lead_ads,messenger,website,manual,other',
             'source_external_id' => 'nullable|string|max:190',
             'name' => 'nullable|string|max:190',
-            'phone' => 'nullable|string|max:32',
+            'phone' => 'nullable|string|max:64',
             'email' => 'nullable|email|max:190',
             'preferred_language' => 'nullable|in:hi,en,hinglish,auto',
             'utm_source' => 'nullable|string|max:120',
