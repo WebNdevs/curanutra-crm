@@ -14,7 +14,7 @@
         <div class="bg-white rounded-lg border border-emerald-300 p-5 mb-5 text-sm">
             <div class="flex items-center justify-between gap-3 pb-3 border-b mb-3">
                 <h2 class="text-base font-semibold text-slate-900">Webhook Event #{{ $selectedWebhook->id }} — Full Details</h2>
-                <a href="{{ route('crm.operations.index', ['tab' => 'webhooks']) }}" class="rounded border border-slate-300 px-2.5 py-1 text-xs hover:bg-slate-50">Close</a>
+                <a href="{{ route('crm.operations.index', ['tab' => 'webhooks', 'page' => request('page')]) }}" class="rounded border border-slate-300 px-2.5 py-1 text-xs hover:bg-slate-50">Close</a>
             </div>
             <dl class="grid grid-cols-2 md:grid-cols-4 gap-3 text-xs mb-3">
                 <div><dt class="text-slate-500">Provider</dt><dd class="font-medium mt-0.5">{{ $selectedWebhook->provider }}</dd></div>
@@ -38,15 +38,15 @@
             <tbody>
                 @forelse($webhooks as $w)
                     <tr class="border-b last:border-0 hover:bg-slate-50 {{ $selectedWebhook && $selectedWebhook->id === $w->id ? 'bg-emerald-50' : '' }}">
-                        <td class="p-3"><a href="{{ route('crm.operations.index', ['tab' => 'webhooks', 'event_id' => $w->id]) }}" class="font-medium text-emerald-800 hover:underline">#{{ $w->id }}</a></td>
+                        <td class="p-3"><a href="{{ route('crm.operations.index', ['tab' => 'webhooks', 'event_id' => $w->id, 'page' => request('page')]) }}" class="font-medium text-emerald-800 hover:underline">#{{ $w->id }}</a></td>
                         <td class="p-3">{{ $w->provider }}</td>
-                        <td class="p-3 font-mono text-xs"><a href="{{ route('crm.operations.index', ['tab' => 'webhooks', 'event_id' => $w->id]) }}" class="hover:underline">{{ $w->event_type }}</a></td>
+                        <td class="p-3 font-mono text-xs"><a href="{{ route('crm.operations.index', ['tab' => 'webhooks', 'event_id' => $w->id, 'page' => request('page')]) }}" class="hover:underline">{{ $w->event_type }}</a></td>
                         <td class="p-3 font-mono text-xs">{{ $w->external_event_id }}</td>
                         <td class="p-3">{{ $w->status }}</td>
                         <td class="p-3 text-xs">{{ \App\Support\DisplayTime::format($w->received_at) }}</td>
                         <td class="p-3 text-right">
                             <div class="inline-flex items-center gap-1.5">
-                                <a href="{{ route('crm.operations.index', ['tab' => 'webhooks', 'event_id' => $w->id]) }}" class="rounded border border-slate-300 bg-white px-2 py-1 text-xs hover:bg-slate-50">Details</a>
+                                <a href="{{ route('crm.operations.index', ['tab' => 'webhooks', 'event_id' => $w->id, 'page' => request('page')]) }}" class="rounded border border-slate-300 bg-white px-2 py-1 text-xs hover:bg-slate-50">Details</a>
                                 <form method="post" action="{{ route('crm.operations.webhooks.requeue', $w->id) }}">@csrf<button type="submit" class="rounded border border-slate-300 bg-white px-2 py-1 text-xs hover:bg-slate-50 cursor-pointer">Replay</button></form>
                             </div>
                         </td>
@@ -57,12 +57,13 @@
             </tbody>
         </table>
     </div>
+    <div class="mt-4">{{ $webhooks->links() }}</div>
 @elseif($tab === 'outbox')
     @if(!empty($selectedOutbox))
         <div class="bg-white rounded-lg border border-emerald-300 p-5 mb-5 text-sm">
             <div class="flex items-center justify-between gap-3 pb-3 border-b mb-3">
                 <h2 class="text-base font-semibold text-slate-900">Outbox Item #{{ $selectedOutbox->id }} — Full Details</h2>
-                <a href="{{ route('crm.operations.index', ['tab' => 'outbox']) }}" class="rounded border border-slate-300 px-2.5 py-1 text-xs hover:bg-slate-50">Close</a>
+                <a href="{{ route('crm.operations.index', ['tab' => 'outbox', 'page' => request('page')]) }}" class="rounded border border-slate-300 px-2.5 py-1 text-xs hover:bg-slate-50">Close</a>
             </div>
             <dl class="grid grid-cols-2 md:grid-cols-4 gap-3 text-xs mb-3">
                 <div><dt class="text-slate-500">Event Type</dt><dd class="font-mono mt-0.5">{{ $selectedOutbox->event_type }}</dd></div>
@@ -85,15 +86,15 @@
             <tbody>
                 @forelse($outbox as $o)
                     <tr class="border-b last:border-0 hover:bg-slate-50 {{ $selectedOutbox && $selectedOutbox->id === $o->id ? 'bg-emerald-50' : '' }}">
-                        <td class="p-3"><a href="{{ route('crm.operations.index', ['tab' => 'outbox', 'outbox_id' => $o->id]) }}" class="font-medium text-emerald-800 hover:underline">#{{ $o->id }}</a></td>
-                        <td class="p-3 font-mono text-xs"><a href="{{ route('crm.operations.index', ['tab' => 'outbox', 'outbox_id' => $o->id]) }}" class="hover:underline">{{ $o->event_type }}</a></td>
+                        <td class="p-3"><a href="{{ route('crm.operations.index', ['tab' => 'outbox', 'outbox_id' => $o->id, 'page' => request('page')]) }}" class="font-medium text-emerald-800 hover:underline">#{{ $o->id }}</a></td>
+                        <td class="p-3 font-mono text-xs"><a href="{{ route('crm.operations.index', ['tab' => 'outbox', 'outbox_id' => $o->id, 'page' => request('page')]) }}" class="hover:underline">{{ $o->event_type }}</a></td>
                         <td class="p-3">{{ $o->aggregate_type }} #{{ $o->aggregate_id }}</td>
                         <td class="p-3">{{ $o->status }}</td>
                         <td class="p-3">{{ $o->attempts }}</td>
                         <td class="p-3 text-xs">{{ \App\Support\DisplayTime::format($o->created_at) }}</td>
                         <td class="p-3 text-right">
                             <div class="inline-flex items-center gap-1.5">
-                                <a href="{{ route('crm.operations.index', ['tab' => 'outbox', 'outbox_id' => $o->id]) }}" class="rounded border border-slate-300 bg-white px-2 py-1 text-xs hover:bg-slate-50">Details</a>
+                                <a href="{{ route('crm.operations.index', ['tab' => 'outbox', 'outbox_id' => $o->id, 'page' => request('page')]) }}" class="rounded border border-slate-300 bg-white px-2 py-1 text-xs hover:bg-slate-50">Details</a>
                                 @if($o->status !== 'published')
                                 <form method="post" action="{{ route('crm.operations.outbox.requeue', $o->id) }}">@csrf<button type="submit" class="rounded border border-slate-300 bg-white px-2 py-1 text-xs hover:bg-slate-50 cursor-pointer">Requeue</button></form>
                                 @endif
@@ -106,6 +107,7 @@
             </tbody>
         </table>
     </div>
+    <div class="mt-4">{{ $outbox->links() }}</div>
 @elseif($tab === 'ai_runs')
     <div class="bg-white rounded-lg border border-slate-200 overflow-x-auto">
         <table class="w-full text-sm">
@@ -119,6 +121,7 @@
             </tbody>
         </table>
     </div>
+    <div class="mt-4">{{ $aiRuns->links() }}</div>
 @elseif($tab === 'audit')
     <div class="bg-white rounded-lg border border-slate-200 overflow-x-auto">
         <table class="w-full text-sm">
@@ -132,6 +135,7 @@
             </tbody>
         </table>
     </div>
+    <div class="mt-4">{{ $audits->links() }}</div>
 @else
     <div class="bg-white rounded-lg border border-slate-200 p-5 mb-6 text-sm">
         <h2 class="text-base font-semibold mb-2">Isolated Database & Environment</h2>

@@ -8,6 +8,7 @@ use App\Models\Conversation;
 use App\Models\Lead;
 use App\Models\Message;
 use App\Models\Setting;
+use App\Services\AiSafetyGuardService;
 use App\Services\AssignmentService;
 use App\Services\AuditService;
 use App\Services\ConversationService;
@@ -336,6 +337,22 @@ class LeadAndConversationApiController extends Controller
                 'message' => 'AI outbound blocked because conversation is in human/paused mode.',
                 'retryable' => false,
             ], 409);
+        }
+
+        if ($senderType === 'ai') {
+            $sensitiveViolation = AiSafetyGuardService::detectSensitiveFinancialOrOtp($data['text']);
+            if ($sensitiveViolation !== null) {
+                $convService->setControlMode($conv, 'human', null, $sensitiveViolation);
+                AuditService::log('system', null, 'ai.outbound_blocked_sensitive', 'conversation', $conv->id, [
+                    'reason' => $sensitiveViolation,
+                ]);
+
+                return response()->json([
+                    'code' => 'sensitive_content_blocked',
+                    'message' => 'AI outbound blocked: OTP and bank/card details are strictly prohibited.',
+                    'retryable' => false,
+                ], 422);
+            }
         }
 
         if ($conv->channel === 'messenger' && empty($conv->provider_conversation_id)) {

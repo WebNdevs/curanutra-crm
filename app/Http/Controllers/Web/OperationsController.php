@@ -19,10 +19,38 @@ class OperationsController extends Controller
     public function index(Request $request): View
     {
         $tab = (string) $request->query('tab', 'health');
-        $webhooks = WebhookEvent::query()->latest('id')->limit(50)->get();
-        $outbox = Outbox::query()->latest('id')->limit(50)->get();
-        $aiRuns = AiRun::query()->latest('id')->limit(50)->get();
-        $audits = AuditLog::query()->latest('id')->limit(100)->get();
+
+        $webhooks = $tab === 'webhooks'
+            ? WebhookEvent::query()
+                ->select(['id', 'provider', 'event_type', 'external_event_id', 'status', 'received_at'])
+                ->latest('id')
+                ->paginate(20)
+                ->withQueryString()
+            : null;
+
+        $outbox = $tab === 'outbox'
+            ? Outbox::query()
+                ->select(['id', 'event_type', 'aggregate_type', 'aggregate_id', 'status', 'attempts', 'created_at'])
+                ->latest('id')
+                ->paginate(20)
+                ->withQueryString()
+            : null;
+
+        $aiRuns = $tab === 'ai_runs'
+            ? AiRun::query()
+                ->select(['id', 'conversation_id', 'model', 'detected_language', 'intent', 'confidence', 'decision', 'created_at'])
+                ->latest('id')
+                ->paginate(20)
+                ->withQueryString()
+            : null;
+
+        $audits = $tab === 'audit'
+            ? AuditLog::query()
+                ->select(['id', 'actor_type', 'actor_id', 'action', 'entity_type', 'entity_id', 'metadata_redacted_json', 'created_at'])
+                ->latest('id')
+                ->paginate(25)
+                ->withQueryString()
+            : null;
 
         $selectedEventId = (int) $request->query('event_id', 0);
         $selectedWebhook = ($tab === 'webhooks' && $selectedEventId > 0)
@@ -40,11 +68,15 @@ class OperationsController extends Controller
             ? $this->formatPayloadForDisplay($selectedOutbox->payload_json)
             : null;
 
-        $dbName = DB::connection()->getDatabaseName();
-        $tables = array_values(array_filter(
-            Schema::getTableListing(),
-            static fn (string $table): bool => str_starts_with(last(explode('.', $table)), 'cn_')
-        ));
+        $dbName = null;
+        $tables = [];
+        if ($tab === 'health') {
+            $dbName = DB::connection()->getDatabaseName();
+            $tables = array_values(array_filter(
+                Schema::getTableListing(),
+                static fn (string $table): bool => str_starts_with(last(explode('.', $table)), 'cn_')
+            ));
+        }
 
         return view('crm.operations.index', compact(
             'tab',
