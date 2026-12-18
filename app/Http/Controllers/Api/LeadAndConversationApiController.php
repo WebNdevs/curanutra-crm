@@ -36,8 +36,11 @@ class LeadAndConversationApiController extends Controller
         return response()->json($query->paginate($perPage));
     }
 
-    public function createLead(Request $request, LeadService $leadService): JsonResponse
-    {
+    public function createLead(
+        Request $request,
+        LeadService $leadService,
+        AssignmentService $assignmentService
+    ): JsonResponse {
         $data = $request->validate([
             'source_channel' => 'required|in:whatsapp,instagram,facebook_lead_ads,messenger,website,manual,other',
             'source_external_id' => 'nullable|string|max:190',
@@ -53,6 +56,8 @@ class LeadAndConversationApiController extends Controller
             'ad_id' => 'nullable|string|max:190',
             'form_id' => 'nullable|string|max:190',
             'initial_note' => 'nullable|string|max:4000',
+            'routing_group' => 'nullable|string|max:100',
+            'auto_assign' => 'nullable|boolean',
         ]);
 
         if (empty($data['source_external_id']) && $request->header('Idempotency-Key')) {
@@ -60,13 +65,80 @@ class LeadAndConversationApiController extends Controller
         }
 
         $res = $leadService->createLead($data, null);
+        $lead = $res['lead'];
+        $shouldAutoAssign = (bool) ($data['auto_assign'] ?? ($data['source_channel'] === 'website'));
+
+        if ($res['created'] && $shouldAutoAssign && !$lead->owner_user_id) {
+            $assignmentService->assignRoundRobin($lead->id, (string) ($data['routing_group'] ?? 'default'), null);
+            $lead->refresh();
+        }
+
+        $conversationId = null;
+        if ($res['created'] && $data['source_channel'] === 'website') {
+            $conv = $this->syncWebsiteLeadToConversation($lead, (string) ($data['initial_note'] ?? ''));
+            $conversationId = $conv->id;
+        }
 
         return response()->json([
-            'lead_id' => $res['lead']->id,
-            'contact_id' => $res['lead']->contact_id,
+            'lead_id' => $lead->id,
+            'contact_id' => $lead->contact_id,
+            'conversation_id' => $conversationId,
+            'assigned_user_id' => $lead->owner_user_id,
             'created' => $res['created'],
-            'status' => $res['lead']->status,
+            'status' => $lead->status,
         ], $res['created'] ? 201 : 200);
+    }
+
+    private function syncWebsiteLeadToConversation(Lead $lead, string $initialNote): Conversation
+    {
+        $lead->loadMissing('contact');
+
+        $conv = Conversation::query()
+            ->where('contact_id', $lead->contact_id)
+            ->where('channel', 'website')
+            ->latest('id')
+            ->first();
+
+        if (!$conv) {
+            $conv = Conversation::query()->create([
+                'contact_id' => $lead->contact_id,
+                'lead_id' => $lead->id,
+                'channel' => 'website',
+                'status' => 'waiting_team',
+                'control_mode' => 'human',
+                'assigned_user_id' => $lead->owner_user_id,
+            ]);
+        }
+
+        $msgKey = 'web-lead-' . $lead->id;
+        if (!Message::query()->where('idempotency_key', $msgKey)->exists()) {
+            $body = trim($initialNote) !== ''
+                ? trim($initialNote)
+                : ('New website inquiry from ' . ($lead->contact?->display_name ?: 'Customer'));
+
+            DB::transaction(function () use ($conv, $lead, $msgKey, $body): void {
+                $now = now();
+                Message::query()->create([
+                    'conversation_id' => $conv->id,
+                    'idempotency_key' => $msgKey,
+                    'direction' => 'inbound',
+                    'sender_type' => 'customer',
+                    'message_type' => 'text',
+                    'body' => $body,
+                    'provider_status' => 'received',
+                ]);
+
+                $conv->update([
+                    'lead_id' => $lead->id,
+                    'assigned_user_id' => $conv->assigned_user_id ?: $lead->owner_user_id,
+                    'status' => 'waiting_team',
+                    'last_inbound_at' => $now,
+                    'last_message_at' => $now,
+                ]);
+            });
+        }
+
+        return $conv->fresh();
     }
 
     public function showLead(int $id): JsonResponse
