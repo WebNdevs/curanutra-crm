@@ -108,6 +108,16 @@ class WebhookIngressController extends Controller
                     }
                 }
             }
+            if (count($entries) === 1 && !empty($entries[0]['changes']) && is_array($entries[0]['changes'])) {
+                $changes = $entries[0]['changes'];
+                if (count($changes) === 1 && in_array($changes[0]['field'] ?? '', ['messages', 'messaging_postbacks'], true)) {
+                    $val = $changes[0]['value'] ?? [];
+                    $mid = $val['message']['mid'] ?? $val['postback']['mid'] ?? null;
+                    if (!empty($mid)) {
+                        return (string) $mid;
+                    }
+                }
+            }
         }
 
         if ($channel === 'facebook_lead_ads' && !empty($payload['entry']) && is_array($payload['entry'])) {
@@ -166,6 +176,15 @@ class WebhookIngressController extends Controller
             }
             if (!empty($item['read'])) {
                 return $channel . '.read';
+            }
+        }
+        if (in_array($channel, ['messenger', 'instagram'], true) && !empty($payload['entry'][0]['changes'][0])) {
+            $ch = $payload['entry'][0]['changes'][0];
+            if (($ch['field'] ?? '') === 'messages' && !empty($ch['value']['message'])) {
+                return $channel . '.message';
+            }
+            if (($ch['field'] ?? '') === 'messaging_postbacks' && !empty($ch['value']['postback'])) {
+                return $channel . '.postback';
             }
         }
 
