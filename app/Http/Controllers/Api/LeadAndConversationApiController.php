@@ -263,6 +263,8 @@ class LeadAndConversationApiController extends Controller
         ], null);
 
         $lead = $leadRes['lead'];
+        LeadService::upgradePlaceholderName($lead->contact, $data['name'] ?? null);
+
         if ($leadRes['created'] && !$lead->owner_user_id) {
             $assignmentService->assignRoundRobin($lead->id, 'default', null);
             $lead->refresh();

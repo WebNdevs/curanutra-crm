@@ -164,6 +164,56 @@ class LeadController extends Controller
         return back()->with($res['ok'] ? 'success' : 'error', $res['ok'] ? 'Lead status updated.' : ($res['error'] ?? 'Update failed.'));
     }
 
+    public function updateContact(Request $request, int $id): RedirectResponse
+    {
+        if ($request->user()->hasRole('analyst')) {
+            abort(403);
+        }
+
+        $lead = Lead::query()->with('contact')->findOrFail($id);
+        if (!LeadService::userCanAccessLead($request->user(), $lead) || !$lead->contact) {
+            abort(403);
+        }
+
+        $data = $request->validate([
+            'display_name' => 'nullable|string|max:190',
+            'phone' => 'nullable|string|max:64',
+            'email' => 'nullable|email|max:190',
+        ]);
+
+        $name = trim((string) ($data['display_name'] ?? ''));
+        $name = $name !== '' ? $name : null;
+
+        $rawPhone = trim((string) ($data['phone'] ?? ''));
+        $phone = $rawPhone !== '' ? LeadService::normalizePhone($rawPhone) : null;
+        if ($rawPhone !== '' && $phone === null) {
+            return back()->withInput()->with('error', 'Please enter a valid phone number (at least 7 digits).');
+        }
+
+        $rawEmail = trim((string) ($data['email'] ?? ''));
+        $email = $rawEmail !== '' ? strtolower($rawEmail) : null;
+
+        if ($name === null && $phone === null && $email === null) {
+            return back()->withInput()->with('error', 'At least one of name, phone, or email is required.');
+        }
+
+        $lead->contact->update([
+            'display_name' => $name,
+            'normalized_phone' => $phone,
+            'normalized_email' => $email,
+        ]);
+        $lead->update(['last_activity_at' => now()]);
+
+        AuditService::log('user', $request->user()->id, 'contact.updated', 'contact', $lead->contact_id, [
+            'lead_id' => $lead->id,
+            'has_name' => $name !== null,
+            'phone_masked' => LeadService::maskPhone($phone),
+            'email_masked' => LeadService::maskEmail($email),
+        ]);
+
+        return back()->with('success', 'Contact details updated.');
+    }
+
     public function assign(Request $request, int $id, AssignmentService $assignmentService): RedirectResponse
     {
         if (!$request->user()->isSupervisorOrAdmin()) {

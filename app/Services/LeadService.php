@@ -163,6 +163,8 @@ class LeadService
                     'normalized_email' => $email,
                     'preferred_language' => in_array($prefLang, ['hi', 'en', 'hinglish', 'auto'], true) ? $prefLang : 'auto',
                 ]);
+            } else {
+                self::upgradePlaceholderName($contact, $name);
             }
 
             $lead = Lead::query()->create([
@@ -251,5 +253,18 @@ class LeadService
         ]);
 
         return ['ok' => true];
+    }
+
+    public static function upgradePlaceholderName(?Contact $contact, ?string $incomingName): void
+    {
+        $clean = trim((string) ($incomingName ?? ''));
+        if (!$contact || $clean === '' || str_starts_with($clean, 'Messenger User ')) {
+            return;
+        }
+
+        $current = trim((string) ($contact->display_name ?? ''));
+        if ($current === '' || str_starts_with($current, 'Messenger User ')) {
+            $contact->update(['display_name' => mb_substr($clean, 0, 190)]);
+        }
     }
 }

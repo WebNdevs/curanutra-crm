@@ -28,6 +28,7 @@ Route::middleware(['auth', 'role:admin,supervisor,agent,analyst'])->group(functi
     Route::get('/leads/export', [LeadController::class, 'exportCsv'])->name('crm.leads.export');
     Route::post('/leads', [LeadController::class, 'store'])->name('crm.leads.store');
     Route::get('/leads/{id}', [LeadController::class, 'show'])->whereNumber('id')->name('crm.leads.show');
+    Route::post('/leads/{id}/contact', [LeadController::class, 'updateContact'])->whereNumber('id')->name('crm.leads.contact');
     Route::post('/leads/{id}/status', [LeadController::class, 'updateStatus'])->whereNumber('id')->name('crm.leads.status');
     Route::post('/leads/{id}/assign', [LeadController::class, 'assign'])->whereNumber('id')->name('crm.leads.assign');
     Route::post('/leads/{id}/notes', [LeadController::class, 'addNote'])->whereNumber('id')->name('crm.leads.notes');

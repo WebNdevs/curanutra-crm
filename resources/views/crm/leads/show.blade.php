@@ -22,6 +22,19 @@
         </div>
 
         @if(!auth()->user()->hasRole('analyst'))
+        <div class="border-t pt-4">
+            <h3 class="text-sm font-semibold mb-2">Edit Contact Details</h3>
+            <form method="post" action="{{ route('crm.leads.contact', $lead->id) }}" class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                @csrf
+                <input type="text" name="display_name" value="{{ old('display_name', $lead->contact?->display_name) }}" placeholder="Customer Name" maxlength="190" class="rounded border border-slate-300 px-2.5 py-1.5 text-sm">
+                <input type="text" name="phone" value="{{ old('phone', $lead->contact?->normalized_phone) }}" placeholder="Phone (+91...)" maxlength="64" class="rounded border border-slate-300 px-2.5 py-1.5 text-sm">
+                <input type="email" name="email" value="{{ old('email', $lead->contact?->normalized_email) }}" placeholder="Email" maxlength="190" class="rounded border border-slate-300 px-2.5 py-1.5 text-sm">
+                <div class="sm:col-span-3">
+                    <button type="submit" class="rounded border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium hover:bg-slate-50 cursor-pointer">Save Contact</button>
+                </div>
+            </form>
+        </div>
+
         <form method="post" action="{{ route('crm.leads.conversation', $lead->id) }}">
             @csrf
             <input type="hidden" name="channel" value="{{ in_array($lead->source_channel, ['whatsapp','instagram','messenger','website']) ? $lead->source_channel : 'whatsapp' }}">
