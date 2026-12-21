@@ -82,9 +82,11 @@ class ConversationService
                 'last_message_at' => $now,
             ]);
 
-            $outboxEventType = $targetChannel === 'messenger'
-                ? 'messenger.outbound.queued'
-                : 'message.outbound.queued';
+            $outboxEventType = match ($targetChannel) {
+                'messenger' => 'messenger.outbound.queued',
+                'instagram' => 'instagram.outbound.queued',
+                default => 'message.outbound.queued',
+            };
 
             Outbox::query()->create([
                 'event_type' => $outboxEventType,

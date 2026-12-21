@@ -130,7 +130,7 @@
                     @if($active->channel === 'instagram')
                     <label class="inline-flex items-center gap-1.5 cursor-pointer">
                         <input type="radio" name="delivery_channel" value="instagram" @checked($defaultChannel === 'instagram')>
-                        <span>Instagram DM</span>
+                        <span>Instagram DM <span class="text-xs text-slate-500">({{ ($instagramActive ?? false) ? 'Active' : 'Hold' }})</span></span>
                     </label>
                     @endif
 
@@ -148,7 +148,7 @@
 
                 <textarea name="reply_text" rows="3" placeholder="Type your reply..." class="w-full rounded border border-slate-300 p-2.5 text-sm">{{ old('reply_text') }}</textarea>
                 <button type="submit" id="replySubmitBtn" class="rounded bg-emerald-800 hover:bg-emerald-900 text-white px-4 py-2 text-sm font-medium cursor-pointer">
-                    {{ $defaultChannel === 'email' ? 'Send Email Reply' : ($defaultChannel === 'whatsapp' ? 'Queue WhatsApp Reply' : ($defaultChannel === 'messenger' ? 'Queue Messenger Reply' : 'Send Reply')) }}
+                    {{ $defaultChannel === 'email' ? 'Send Email Reply' : ($defaultChannel === 'whatsapp' ? 'Queue WhatsApp Reply' : ($defaultChannel === 'messenger' ? 'Queue Messenger Reply' : ($defaultChannel === 'instagram' ? 'Queue Instagram Reply' : 'Send Reply'))) }}
                 </button>
             </form>
             <script>
@@ -165,7 +165,7 @@
                         if (btn) {
                             btn.textContent = val === 'email'
                                 ? 'Send Email Reply'
-                                : (val === 'whatsapp' ? 'Queue WhatsApp Reply' : (val === 'messenger' ? 'Queue Messenger Reply' : 'Send Reply'));
+                                : (val === 'whatsapp' ? 'Queue WhatsApp Reply' : (val === 'messenger' ? 'Queue Messenger Reply' : (val === 'instagram' ? 'Queue Instagram Reply' : 'Send Reply')));
                         }
                     }
                     radios.forEach(r => r.addEventListener('change', sync));

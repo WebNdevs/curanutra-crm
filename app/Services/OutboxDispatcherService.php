@@ -92,7 +92,12 @@ class OutboxDispatcherService
                 $isMessenger = str_starts_with($row->event_type, 'messenger.')
                     || (($payload['channel'] ?? null) === 'messenger')
                     || (($payload['provider'] ?? null) === 'messenger');
-                $webhookPath = $isMessenger ? '/webhook/curanutra-messenger' : '/webhook/curanutra-crm-outbox';
+                $isInstagram = str_starts_with($row->event_type, 'instagram.')
+                    || (($payload['channel'] ?? null) === 'instagram')
+                    || (($payload['provider'] ?? null) === 'instagram');
+                $webhookPath = $isMessenger
+                    ? '/webhook/curanutra-messenger'
+                    : ($isInstagram ? '/webhook/curanutra-instagram' : '/webhook/curanutra-crm-outbox');
             }
 
             $headers = ['Accept' => 'application/json'];

@@ -258,13 +258,18 @@ class LeadService
     public static function upgradePlaceholderName(?Contact $contact, ?string $incomingName): void
     {
         $clean = trim((string) ($incomingName ?? ''));
-        if (!$contact || $clean === '' || str_starts_with($clean, 'Messenger User ')) {
+        if (!$contact || $clean === '' || self::isPlaceholderName($clean)) {
             return;
         }
 
         $current = trim((string) ($contact->display_name ?? ''));
-        if ($current === '' || str_starts_with($current, 'Messenger User ')) {
+        if ($current === '' || self::isPlaceholderName($current)) {
             $contact->update(['display_name' => mb_substr($clean, 0, 190)]);
         }
+    }
+
+    private static function isPlaceholderName(string $name): bool
+    {
+        return str_starts_with($name, 'Messenger User ') || str_starts_with($name, 'Instagram User ');
     }
 }

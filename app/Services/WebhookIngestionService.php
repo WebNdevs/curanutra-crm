@@ -43,6 +43,7 @@ class WebhookIngestionService
 
             $outboxEventType = match ($provider) {
                 'messenger' => 'messenger.webhook.received',
+                'instagram' => 'instagram.webhook.received',
                 'facebook_lead_ads' => 'facebook_lead_ads.webhook.received',
                 default => 'webhook.received',
             };

@@ -68,13 +68,16 @@ class AutomationApiController extends Controller
                 $q->whereNull('next_attempt_at')->orWhere('next_attempt_at', '<=', now());
             });
 
-        // Isolate Messenger and Leadgen outbox items from the existing WhatsApp polling workflow.
+        // Isolate Messenger, Instagram DM, and Leadgen outbox items from the existing WhatsApp polling workflow.
         if ($channel === 'messenger') {
             $query->where('event_type', 'like', 'messenger.%');
+        } elseif ($channel === 'instagram') {
+            $query->where('event_type', 'like', 'instagram.%');
         } elseif ($channel === 'facebook_lead_ads') {
             $query->where('event_type', 'like', 'facebook_lead_ads.%');
         } elseif ($channel !== 'all') {
             $query->where('event_type', 'not like', 'messenger.%')
+                ->where('event_type', 'not like', 'instagram.%')
                 ->where('event_type', 'not like', 'facebook_lead_ads.%');
         }
 

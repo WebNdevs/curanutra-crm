@@ -59,6 +59,13 @@ class WebhookIngressController extends Controller
             ], 422);
         }
 
+        if ($channel === 'instagram' && isset($payload['object']) && $payload['object'] !== 'instagram') {
+            return response()->json([
+                'code' => 'channel_mismatch',
+                'message' => 'Payload object does not match Instagram events.',
+            ], 422);
+        }
+
         // Meta uses one Page/IG webhook URL for Messenger/IG and Lead Ads; route leadgen cleanly without mixing channels.
         $effectiveChannel = (in_array($channel, ['messenger', 'instagram'], true) && $this->isLeadgenPayload($payload))
             ? 'facebook_lead_ads'
@@ -85,7 +92,7 @@ class WebhookIngressController extends Controller
             return (string) $explicit;
         }
 
-        if ($channel === 'messenger' && !empty($payload['entry']) && is_array($payload['entry'])) {
+        if (in_array($channel, ['messenger', 'instagram'], true) && !empty($payload['entry']) && is_array($payload['entry'])) {
             $entries = $payload['entry'];
             if (count($entries) === 1 && !empty($entries[0]['messaging']) && is_array($entries[0]['messaging'])) {
                 $messaging = $entries[0]['messaging'];
@@ -146,19 +153,19 @@ class WebhookIngressController extends Controller
             return 'facebook_lead_ads.leadgen';
         }
 
-        if ($channel === 'messenger' && !empty($payload['entry'][0]['messaging'][0])) {
+        if (in_array($channel, ['messenger', 'instagram'], true) && !empty($payload['entry'][0]['messaging'][0])) {
             $item = $payload['entry'][0]['messaging'][0];
             if (!empty($item['postback'])) {
-                return 'messenger.postback';
+                return $channel . '.postback';
             }
             if (!empty($item['message'])) {
-                return 'messenger.message';
+                return $channel . '.message';
             }
             if (!empty($item['delivery'])) {
-                return 'messenger.delivery';
+                return $channel . '.delivery';
             }
             if (!empty($item['read'])) {
-                return 'messenger.read';
+                return $channel . '.read';
             }
         }
 

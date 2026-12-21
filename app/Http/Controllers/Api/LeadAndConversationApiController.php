@@ -252,12 +252,14 @@ class LeadAndConversationApiController extends Controller
         $resolvedName = $data['name'] ?? null;
         if (empty($resolvedName) && empty($data['phone']) && $data['channel'] === 'messenger') {
             $resolvedName = 'Messenger User ' . Str::substr($data['external_user_id'], -6);
+        } elseif (empty($resolvedName) && empty($data['phone']) && $data['channel'] === 'instagram') {
+            $resolvedName = 'Instagram User ' . Str::substr($data['external_user_id'], -6);
         }
 
         $leadRes = $leadService->createLead([
             'source_channel' => $data['channel'],
             'source_external_id' => $data['channel'] . '_' . $data['external_user_id'],
-            'page_id' => $data['channel'] === 'messenger' ? ($data['provider_account_id'] ?? null) : null,
+            'page_id' => in_array($data['channel'], ['messenger', 'instagram'], true) ? ($data['provider_account_id'] ?? null) : null,
             'name' => $resolvedName,
             'phone' => $data['phone'] ?? ($data['channel'] === 'whatsapp' ? $data['external_user_id'] : null),
         ], null);
