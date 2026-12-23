@@ -7,6 +7,7 @@ use App\Models\KnowledgeItem;
 use App\Models\Product;
 use App\Services\AuditService;
 use App\Services\WooCommerceService;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -34,18 +35,31 @@ class KnowledgeController extends Controller
             'retrieval_tags' => 'nullable|string|max:500',
         ]);
 
-        $item = KnowledgeItem::query()->create([
-            'kb_code' => strtoupper(preg_replace('/[^A-Za-z0-9\-_]/', '', $data['kb_code'])),
-            'product_id' => $data['product_id'] ?: null,
-            'category' => $data['category'],
-            'language' => $data['language'],
-            'question' => $data['question'],
-            'approved_answer' => $data['approved_answer'],
-            'source_reference' => $data['source_reference'] ?? null,
-            'retrieval_tags' => $data['retrieval_tags'] ?? null,
-            'version' => 1,
-            'status' => 'draft',
-        ]);
+        $kbCode = strtoupper((string) preg_replace('/[^A-Za-z0-9\-_]/', '', $data['kb_code']));
+        if ($kbCode === '') {
+            return back()->withInput()->with('error', 'Knowledge code must contain letters or numbers.');
+        }
+
+        if (KnowledgeItem::query()->where('kb_code', $kbCode)->where('version', 1)->exists()) {
+            return back()->withInput()->with('error', "Knowledge code \"{$kbCode}\" already exists. Please use a unique code (e.g. {$kbCode}-V2).");
+        }
+
+        try {
+            $item = KnowledgeItem::query()->create([
+                'kb_code' => $kbCode,
+                'product_id' => !empty($data['product_id']) ? (int) $data['product_id'] : null,
+                'category' => $data['category'],
+                'language' => $data['language'],
+                'question' => $data['question'],
+                'approved_answer' => $data['approved_answer'],
+                'source_reference' => $data['source_reference'] ?? null,
+                'retrieval_tags' => $data['retrieval_tags'] ?? null,
+                'version' => 1,
+                'status' => 'draft',
+            ]);
+        } catch (UniqueConstraintViolationException) {
+            return back()->withInput()->with('error', "Knowledge code \"{$kbCode}\" already exists. Please use a unique code.");
+        }
 
         AuditService::log('user', $request->user()->id, 'kb.created', 'knowledge_item', $item->id);
 
@@ -81,14 +95,22 @@ class KnowledgeController extends Controller
             'sku' => 'nullable|string|max:100',
         ]);
 
-        $product = Product::query()->create([
-            'product_name' => $data['product_name'],
-            'wc_product_id' => $data['wc_product_id'] ?? null,
-            'wc_variation_id' => 0,
-            'sku' => $data['sku'] ?? null,
-            'active' => true,
-            'synced_at' => now(),
-        ]);
+        if (!empty($data['wc_product_id']) && Product::query()->where('wc_product_id', (int) $data['wc_product_id'])->where('wc_variation_id', 0)->exists()) {
+            return back()->withInput()->with('error', "WooCommerce product ID {$data['wc_product_id']} is already mapped.");
+        }
+
+        try {
+            $product = Product::query()->create([
+                'product_name' => $data['product_name'],
+                'wc_product_id' => $data['wc_product_id'] ?? null,
+                'wc_variation_id' => 0,
+                'sku' => $data['sku'] ?? null,
+                'active' => true,
+                'synced_at' => now(),
+            ]);
+        } catch (UniqueConstraintViolationException) {
+            return back()->withInput()->with('error', 'This product is already mapped to CRM.');
+        }
 
         AuditService::log('user', $request->user()->id, 'product.created', 'product', $product->id);
 

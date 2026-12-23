@@ -9,24 +9,28 @@
         <form method="post" action="{{ route('crm.knowledge.store') }}" class="space-y-3 text-sm">
             @csrf
             <div class="grid grid-cols-2 gap-2">
-                <input type="text" name="kb_code" placeholder="Code (e.g. KB-VIKALP-USAGE-HI)" required class="rounded border border-slate-300 px-3 py-1.5">
+                <input type="text" name="kb_code" value="{{ old('kb_code') }}" placeholder="Code (e.g. KB-VIKALP-USAGE-HI)" required class="rounded border border-slate-300 px-3 py-1.5">
                 <select name="product_id" class="rounded border border-slate-300 px-3 py-1.5">
                     <option value="">General / All Products</option>
                     @foreach($products as $p)
-                        <option value="{{ $p->id }}">{{ $p->product_name }}</option>
+                        <option value="{{ $p->id }}" @selected(old('product_id') == $p->id)>{{ $p->product_name }}</option>
                     @endforeach
                 </select>
                 <select name="category" class="rounded border border-slate-300 px-3 py-1.5">
-                    <option value="faq">faq</option><option value="product">product</option><option value="shipping">shipping</option><option value="refund">refund</option><option value="company">company</option><option value="policy">policy</option>
+                    @foreach(['faq', 'product', 'shipping', 'refund', 'company', 'policy'] as $cat)
+                        <option value="{{ $cat }}" @selected(old('category', 'faq') === $cat)>{{ $cat }}</option>
+                    @endforeach
                 </select>
                 <select name="language" class="rounded border border-slate-300 px-3 py-1.5">
-                    <option value="hi">Hindi</option><option value="hinglish">Hinglish</option><option value="en">English</option>
+                    <option value="hi" @selected(old('language', 'hi') === 'hi')>Hindi</option>
+                    <option value="hinglish" @selected(old('language') === 'hinglish')>Hinglish</option>
+                    <option value="en" @selected(old('language') === 'en')>English</option>
                 </select>
             </div>
-            <input type="text" name="source_reference" placeholder="Source label / page URL" class="w-full rounded border border-slate-300 px-3 py-1.5">
-            <input type="text" name="question" placeholder="Customer Question..." required class="w-full rounded border border-slate-300 px-3 py-1.5">
-            <textarea name="approved_answer" rows="3" placeholder="Approved non-medical customer-safe answer..." required class="w-full rounded border border-slate-300 p-2.5"></textarea>
-            <input type="text" name="retrieval_tags" placeholder="Tags (comma separated)" class="w-full rounded border border-slate-300 px-3 py-1.5">
+            <input type="text" name="source_reference" value="{{ old('source_reference') }}" placeholder="Source label / page URL" class="w-full rounded border border-slate-300 px-3 py-1.5">
+            <input type="text" name="question" value="{{ old('question') }}" placeholder="Customer Question..." required class="w-full rounded border border-slate-300 px-3 py-1.5">
+            <textarea name="approved_answer" rows="3" placeholder="Approved non-medical customer-safe answer..." required class="w-full rounded border border-slate-300 p-2.5">{{ old('approved_answer') }}</textarea>
+            <input type="text" name="retrieval_tags" value="{{ old('retrieval_tags') }}" placeholder="Tags (comma separated)" class="w-full rounded border border-slate-300 px-3 py-1.5">
             <button type="submit" class="rounded bg-emerald-800 text-white px-4 py-1.5 font-medium cursor-pointer">Save as Draft</button>
         </form>
     </div>
@@ -41,9 +45,9 @@
         </div>
         <form method="post" action="{{ route('crm.knowledge.products.store') }}" class="flex flex-wrap gap-2 mb-4 text-sm">
             @csrf
-            <input type="text" name="product_name" placeholder="Product Name (e.g. CuraNutra Vikalp 25 Sachets)" required class="rounded border border-slate-300 px-3 py-1.5 flex-1">
-            <input type="number" name="wc_product_id" placeholder="WC ID" class="rounded border border-slate-300 px-3 py-1.5 w-24">
-            <input type="text" name="sku" placeholder="SKU" class="rounded border border-slate-300 px-3 py-1.5 w-28">
+            <input type="text" name="product_name" value="{{ old('product_name') }}" placeholder="Product Name (e.g. CuraNutra Vikalp 25 Sachets)" required class="rounded border border-slate-300 px-3 py-1.5 flex-1">
+            <input type="number" name="wc_product_id" value="{{ old('wc_product_id') }}" placeholder="WC ID" class="rounded border border-slate-300 px-3 py-1.5 w-24">
+            <input type="text" name="sku" value="{{ old('sku') }}" placeholder="SKU" class="rounded border border-slate-300 px-3 py-1.5 w-28">
             <button type="submit" class="rounded border border-slate-300 bg-white px-3 py-1.5 hover:bg-slate-50 cursor-pointer">Add Product</button>
         </form>
         <table class="w-full text-sm">
