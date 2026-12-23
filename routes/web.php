@@ -51,6 +51,9 @@ Route::middleware(['auth', 'role:admin,supervisor,agent,analyst'])->group(functi
 
         Route::get('/knowledge', [KnowledgeController::class, 'index'])->name('crm.knowledge.index');
         Route::post('/knowledge', [KnowledgeController::class, 'store'])->name('crm.knowledge.store');
+        Route::post('/knowledge/bulk-action', [KnowledgeController::class, 'bulkAction'])->name('crm.knowledge.bulk');
+        Route::put('/knowledge/{id}', [KnowledgeController::class, 'update'])->whereNumber('id')->name('crm.knowledge.update');
+        Route::delete('/knowledge/{id}', [KnowledgeController::class, 'destroy'])->whereNumber('id')->name('crm.knowledge.destroy');
         Route::post('/knowledge/{id}/status', [KnowledgeController::class, 'updateStatus'])->whereNumber('id')->name('crm.knowledge.status');
         Route::post('/knowledge/products', [KnowledgeController::class, 'storeProduct'])->name('crm.knowledge.products.store');
         Route::post('/knowledge/products/sync', [KnowledgeController::class, 'syncWooCommerce'])->name('crm.knowledge.products.sync');
