@@ -174,6 +174,10 @@ class ConversationController extends Controller
         }
 
         $conv = Conversation::query()->findOrFail($id);
+        if (!$request->user()->isSupervisorOrAdmin() && (int) $conv->assigned_user_id !== (int) $request->user()->id) {
+            abort(403);
+        }
+
         $data = $request->validate([
             'control_mode' => 'required|in:' . implode(',', ConversationService::VALID_MODES),
             'reason' => 'nullable|string|max:190',

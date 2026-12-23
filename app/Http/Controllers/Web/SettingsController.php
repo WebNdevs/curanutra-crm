@@ -53,7 +53,31 @@ class SettingsController extends Controller
             'facebook_page_id' => 'nullable|string|max:120',
             'meta_app_id' => 'nullable|string|max:120',
             'consent_wording_ver' => 'nullable|string|max:60',
-            'n8n_webhook_base_url' => 'nullable|url|max:255',
+            'n8n_webhook_base_url' => ['nullable', 'url', 'max:255', function (string $attribute, mixed $value, \Closure $fail): void {
+                if (empty($value)) {
+                    return;
+                }
+                $parts = parse_url((string) $value);
+                $scheme = strtolower((string) ($parts['scheme'] ?? ''));
+                $host = strtolower((string) ($parts['host'] ?? ''));
+                if (!in_array($scheme, ['http', 'https'], true) || $host === '') {
+                    $fail('Webhook URL must use a valid http or https address.');
+                    return;
+                }
+                if (str_starts_with($host, '169.254.') || $host === 'metadata.google.internal' || $host === '0.0.0.0') {
+                    $fail('Internal metadata hosts are not allowed for webhook URLs.');
+                    return;
+                }
+                if (app()->isProduction()) {
+                    if ($scheme !== 'https') {
+                        $fail('Production webhook URLs must use https.');
+                        return;
+                    }
+                    if ($host === 'localhost' || (filter_var($host, FILTER_VALIDATE_IP) && !filter_var($host, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE))) {
+                        $fail('Private or loopback addresses are not allowed in production.');
+                    }
+                }
+            }],
         ]);
 
         foreach ($data as $k => $v) {

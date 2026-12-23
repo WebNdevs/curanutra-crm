@@ -22,7 +22,7 @@ Route::post('/logout', [AuthController::class, 'logout'])->middleware('auth')->n
 Route::middleware(['auth', 'role:admin,supervisor,agent,analyst'])->group(function () {
     Route::get('/', [DashboardController::class, 'index'])->name('crm.overview');
     Route::get('/profile', [ProfileController::class, 'show'])->name('crm.profile.show');
-    Route::post('/profile/password', [ProfileController::class, 'updatePassword'])->name('crm.profile.password');
+    Route::post('/profile/password', [ProfileController::class, 'updatePassword'])->middleware('throttle:10,1')->name('crm.profile.password');
 
     Route::get('/leads', [LeadController::class, 'index'])->name('crm.leads.index');
     Route::get('/leads/export', [LeadController::class, 'exportCsv'])->name('crm.leads.export');
@@ -54,6 +54,9 @@ Route::middleware(['auth', 'role:admin,supervisor,agent,analyst'])->group(functi
         Route::post('/knowledge/{id}/status', [KnowledgeController::class, 'updateStatus'])->whereNumber('id')->name('crm.knowledge.status');
         Route::post('/knowledge/products', [KnowledgeController::class, 'storeProduct'])->name('crm.knowledge.products.store');
         Route::post('/knowledge/products/sync', [KnowledgeController::class, 'syncWooCommerce'])->name('crm.knowledge.products.sync');
+
+        Route::post('/operations/outbox/{id}/requeue', [OperationsController::class, 'requeueOutbox'])->whereNumber('id')->name('crm.operations.outbox.requeue');
+        Route::post('/operations/webhooks/{id}/requeue', [OperationsController::class, 'requeueWebhook'])->whereNumber('id')->name('crm.operations.webhooks.requeue');
     });
 
     Route::middleware('role:admin')->group(function () {
@@ -65,7 +68,5 @@ Route::middleware(['auth', 'role:admin,supervisor,agent,analyst'])->group(functi
 
     Route::middleware('role:admin,supervisor,analyst')->group(function () {
         Route::get('/operations', [OperationsController::class, 'index'])->name('crm.operations.index');
-        Route::post('/operations/outbox/{id}/requeue', [OperationsController::class, 'requeueOutbox'])->whereNumber('id')->name('crm.operations.outbox.requeue');
-        Route::post('/operations/webhooks/{id}/requeue', [OperationsController::class, 'requeueWebhook'])->whereNumber('id')->name('crm.operations.webhooks.requeue');
     });
 });

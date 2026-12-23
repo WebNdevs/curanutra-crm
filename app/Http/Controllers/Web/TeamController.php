@@ -49,6 +49,13 @@ class TeamController extends Controller
             ? json_encode(['start' => $data['work_start'], 'end' => $data['work_end']])
             : null;
 
+        $targetUser = User::query()->findOrFail((int) $data['user_id']);
+        if (!$request->user()->hasRole('admin')) {
+            if ((int) $data['team_id'] !== (int) $request->user()->team_id || (int) $targetUser->team_id !== (int) $request->user()->team_id || $targetUser->hasRole('admin')) {
+                abort(403, 'Only Admin can manage profiles across teams or for admin accounts.');
+            }
+        }
+
         AgentProfile::query()->updateOrCreate(
             [
                 'user_id' => (int) $data['user_id'],
@@ -63,7 +70,9 @@ class TeamController extends Controller
             ]
         );
 
-        User::query()->whereKey((int) $data['user_id'])->update(['team_id' => (int) $data['team_id']]);
+        if ($request->user()->hasRole('admin')) {
+            User::query()->whereKey((int) $data['user_id'])->update(['team_id' => (int) $data['team_id']]);
+        }
         AuditService::log('user', $request->user()->id, 'team.profile_saved', 'agent_profile', (int) $data['user_id']);
 
         return back()->with('success', 'Routing agent saved.');
@@ -71,7 +80,12 @@ class TeamController extends Controller
 
     public function destroyProfile(Request $request, int $id): RedirectResponse
     {
-        AgentProfile::query()->whereKey($id)->delete();
+        $profile = AgentProfile::query()->findOrFail($id);
+        if (!$request->user()->hasRole('admin') && (int) $profile->team_id !== (int) $request->user()->team_id) {
+            abort(403);
+        }
+
+        $profile->delete();
         AuditService::log('user', $request->user()->id, 'team.profile_deleted', 'agent_profile', $id);
         return back()->with('success', 'Agent profile removed.');
     }

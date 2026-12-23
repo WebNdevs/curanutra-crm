@@ -23,6 +23,13 @@ class OutboxDispatcherService
             return ['dispatched' => 0, 'failed' => 0, 'skipped_reason' => 'n8n_webhook_base_url_not_set'];
         }
 
+        $parsedBase = parse_url($baseUrl);
+        $baseHost = strtolower((string) ($parsedBase['host'] ?? ''));
+        $baseScheme = strtolower((string) ($parsedBase['scheme'] ?? ''));
+        if (!in_array($baseScheme, ['http', 'https'], true) || $baseHost === '' || str_starts_with($baseHost, '169.254.') || $baseHost === 'metadata.google.internal') {
+            return ['dispatched' => 0, 'failed' => 0, 'skipped_reason' => 'unsafe_n8n_webhook_base_url'];
+        }
+
         $now = now();
 
         // Reclaim expired leases first.

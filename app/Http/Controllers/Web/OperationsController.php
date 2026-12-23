@@ -111,6 +111,10 @@ class OperationsController extends Controller
 
     public function requeueOutbox(Request $request, int $id): RedirectResponse
     {
+        if ($request->user()->hasRole('analyst')) {
+            abort(403);
+        }
+
         Outbox::query()->whereKey($id)->update([
             'status' => 'pending',
             'next_attempt_at' => now(),
@@ -125,6 +129,10 @@ class OperationsController extends Controller
 
     public function requeueWebhook(Request $request, int $id): RedirectResponse
     {
+        if ($request->user()->hasRole('analyst')) {
+            abort(403);
+        }
+
         WebhookEvent::query()->whereKey($id)->update([
             'status' => 'queued',
             'next_attempt_at' => now(),

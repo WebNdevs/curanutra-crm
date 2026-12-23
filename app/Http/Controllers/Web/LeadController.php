@@ -91,7 +91,11 @@ class LeadController extends Controller
             abort(403);
         }
 
-        $staff = User::query()->where('is_active', true)->orderBy('name')->get();
+        $staffQuery = User::query()->where('is_active', true)->orderBy('name');
+        if (!$request->user()->hasRole('admin')) {
+            $staffQuery->where('team_id', $request->user()->team_id);
+        }
+        $staff = $staffQuery->get();
         $wcOrders = $wcService->findOrdersByCustomer($lead->contact?->normalized_email, $lead->contact?->normalized_phone);
 
         return view('crm.leads.show', compact('lead', 'staff', 'wcOrders'));
@@ -221,6 +225,10 @@ class LeadController extends Controller
         }
 
         $lead = Lead::query()->findOrFail($id);
+        if (!LeadService::userCanAccessLead($request->user(), $lead)) {
+            abort(403);
+        }
+
         $data = $request->validate([
             'mode' => 'required|in:round_robin,manual',
             'routing_group' => 'nullable|string|max:100',
@@ -235,6 +243,11 @@ class LeadController extends Controller
 
         if (empty($data['target_user_id'])) {
             return back()->with('error', 'Select an agent.');
+        }
+
+        $targetUser = User::query()->whereKey((int) $data['target_user_id'])->where('is_active', true)->first();
+        if (!$targetUser || (!$request->user()->hasRole('admin') && (int) $targetUser->team_id !== (int) $request->user()->team_id)) {
+            abort(403, 'Cannot assign lead outside your team.');
         }
 
         $assignmentService->assignManual($lead, (int) $data['target_user_id'], $request->user()->id, (string) ($data['reason'] ?? ''));

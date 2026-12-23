@@ -26,6 +26,7 @@ class ProfileController extends Controller
 
         $user = $request->user();
         $user->update(['password' => Hash::make($data['password'])]);
+        $request->session()->regenerate();
 
         AuditService::log('user', $user->id, 'auth.password_changed', 'user', $user->id);
 

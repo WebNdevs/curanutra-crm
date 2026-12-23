@@ -439,6 +439,14 @@ class LeadAndConversationApiController extends Controller
             ], 422);
         }
 
+        if ($conv->channel === 'instagram' && empty($conv->provider_conversation_id)) {
+            return response()->json([
+                'code' => 'missing_igsid',
+                'message' => 'Instagram IGSID is missing on this conversation.',
+                'retryable' => false,
+            ], 422);
+        }
+
         $msg = $convService->queueOutboundMessage(
             $conv,
             $data['text'],
