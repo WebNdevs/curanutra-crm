@@ -133,13 +133,49 @@ class OperationsController extends Controller
             abort(403);
         }
 
-        WebhookEvent::query()->whereKey($id)->update([
-            'status' => 'queued',
+        $event = WebhookEvent::query()->findOrFail($id);
+        $event->update([
+            'status' => 'received',
             'next_attempt_at' => now(),
             'locked_by' => null,
             'locked_at' => null,
             'lease_expires_at' => null,
         ]);
+
+        $outbox = Outbox::query()
+            ->where('aggregate_type', 'webhook_event')
+            ->where('aggregate_id', $event->id)
+            ->latest('id')
+            ->first();
+
+        if ($outbox) {
+            $outbox->update([
+                'status' => 'pending',
+                'next_attempt_at' => now(),
+                'locked_by' => null,
+                'locked_at' => null,
+                'lease_expires_at' => null,
+            ]);
+        } else {
+            $outboxEventType = match ($event->provider) {
+                'messenger' => 'messenger.webhook.received',
+                'instagram' => 'instagram.webhook.received',
+                'facebook_lead_ads' => 'facebook_lead_ads.webhook.received',
+                default => 'webhook.received',
+            };
+            Outbox::query()->create([
+                'event_type' => $outboxEventType,
+                'aggregate_type' => 'webhook_event',
+                'aggregate_id' => $event->id,
+                'payload_json' => json_encode([
+                    'webhook_event_id' => $event->id,
+                    'provider' => $event->provider,
+                    'event_type' => $event->event_type,
+                ]),
+                'status' => 'pending',
+                'idempotency_key' => 'wh-replay-' . $event->id . '-' . now()->timestamp,
+            ]);
+        }
 
         AuditService::log('user', $request->user()->id, 'ops.webhook_requeued', 'webhook_event', $id);
         return redirect()->route('crm.operations.index', ['tab' => 'webhooks'])->with('success', 'Webhook event queued for replay.');

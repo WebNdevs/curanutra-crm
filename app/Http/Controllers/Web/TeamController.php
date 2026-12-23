@@ -39,8 +39,8 @@ class TeamController extends Controller
             'team_id' => 'required|integer|min:1',
             'routing_group' => 'required|string|max:100',
             'max_open_leads' => 'required|integer|min:1|max:5000',
-            'work_start' => 'nullable|string|max:5',
-            'work_end' => 'nullable|string|max:5',
+            'work_start' => 'nullable|date_format:H:i',
+            'work_end' => 'nullable|date_format:H:i',
             'active' => 'nullable|boolean',
             'accepts_new_leads' => 'nullable|boolean',
         ]);

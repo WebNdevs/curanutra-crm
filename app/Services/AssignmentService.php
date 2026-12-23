@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\AgentProfile;
 use App\Models\Assignment;
+use App\Models\Conversation;
 use App\Models\Lead;
 use Illuminate\Support\Facades\DB;
 
@@ -106,6 +107,9 @@ class AssignmentService
                 'status' => $nextStatus,
                 'last_activity_at' => $now,
             ]);
+            Conversation::query()
+                ->where('lead_id', $lead->id)
+                ->update(['assigned_user_id' => $selected]);
 
             Assignment::query()->create([
                 'lead_id' => $lead->id,
@@ -137,6 +141,9 @@ class AssignmentService
             'status' => $nextStatus,
             'last_activity_at' => now(),
         ]);
+        Conversation::query()
+            ->where('lead_id', $lead->id)
+            ->update(['assigned_user_id' => $targetUserId]);
 
         Assignment::query()->create([
             'lead_id' => $lead->id,
@@ -164,6 +171,11 @@ class AssignmentService
             return true;
         }
         $nowIst = now('Asia/Kolkata')->format('H:i');
-        return $nowIst >= $cfg['start'] && $nowIst <= $cfg['end'];
+        $start = (string) $cfg['start'];
+        $end = (string) $cfg['end'];
+
+        return ($start <= $end)
+            ? ($nowIst >= $start && $nowIst <= $end)
+            : ($nowIst >= $start || $nowIst <= $end);
     }
 }
