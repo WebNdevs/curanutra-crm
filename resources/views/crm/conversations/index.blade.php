@@ -70,7 +70,7 @@
                 @endif
             </div>
 
-            <div class="flex-1 bg-slate-50 rounded-lg p-3 sm:p-4 space-y-3 max-h-[420px] overflow-y-auto mb-4">
+            <div id="crmMessageThread" class="flex-1 bg-slate-50 rounded-lg p-3 sm:p-4 space-y-3 max-h-[420px] overflow-y-auto mb-4">
                 @forelse($active->messages as $m)
                     @php
                         $meta = is_string($m->media_metadata_json) ? json_decode($m->media_metadata_json, true) : [];

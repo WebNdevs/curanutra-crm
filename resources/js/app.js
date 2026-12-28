@@ -79,6 +79,16 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
+    // Auto-scroll conversation thread to the latest message at the bottom
+    const messageThread = document.getElementById('crmMessageThread');
+    if (messageThread) {
+        const scrollToLatest = () => {
+            messageThread.scrollTop = messageThread.scrollHeight;
+        };
+        scrollToLatest();
+        requestAnimationFrame(scrollToLatest);
+    }
+
     // Conversation reply channel switcher
     const form = document.getElementById('crmReplyForm');
     if (form) {
