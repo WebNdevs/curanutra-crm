@@ -14,3 +14,6 @@ tests/
 _ide_helper.php
 Thumbs.db
 .DS_Store
+*.md
+!README.md
+CuraNutra_*.json

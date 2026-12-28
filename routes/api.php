@@ -6,14 +6,20 @@ use App\Http\Controllers\Api\LeadAndConversationApiController;
 use App\Http\Controllers\Api\WebhookIngressController;
 use Illuminate\Support\Facades\Route;
 
-// Public webhook ingress routes (strictly signature/token-verified per channel + throttled).
-Route::prefix('v1/events')->middleware('throttle:120,1')->group(function () {
+// Public webhook ingress routes (strictly signature/token-verified per channel + high-burst throttled).
+Route::prefix('v1/events')->middleware('throttle:webhook-ingress')->group(function () {
     Route::get('{channel}', [WebhookIngressController::class, 'challenge']);
     Route::post('{channel}', [WebhookIngressController::class, 'ingest']);
 });
 
-// Service-authenticated API routes for n8n & internal workers (SHA-256 bearer token + throttled).
-Route::prefix('v1')->middleware(['service.token', 'throttle:240,1'])->group(function () {
+// WordPress / WooCommerce bridge & n8n allowed endpoints (least-privilege token scoping)
+Route::prefix('v1')->middleware(['service.token:n8n,internal,wordpress_bridge', 'throttle:service-api'])->group(function () {
+    Route::post('leads', [LeadAndConversationApiController::class, 'createLead']);
+    Route::post('woocommerce/order-sync', [AutomationApiController::class, 'syncWooCommerceOrder']);
+});
+
+// Service-authenticated API routes for n8n & internal workers only (SHA-256 bearer token + burst-safe throttle).
+Route::prefix('v1')->middleware(['service.token:n8n,internal', 'throttle:service-api'])->group(function () {
     Route::get('ops/health', [HealthController::class, 'show']);
 
     Route::get('internal/events/{id}', [AutomationApiController::class, 'getWebhookEvent'])->whereNumber('id');
@@ -23,7 +29,6 @@ Route::prefix('v1')->middleware(['service.token', 'throttle:240,1'])->group(func
     Route::post('outbox/{id}/ack', [AutomationApiController::class, 'ackOutbox'])->whereNumber('id');
 
     Route::get('leads', [LeadAndConversationApiController::class, 'listLeads']);
-    Route::post('leads', [LeadAndConversationApiController::class, 'createLead']);
     Route::get('leads/{id}', [LeadAndConversationApiController::class, 'showLead'])->whereNumber('id');
     Route::patch('leads/{id}', [LeadAndConversationApiController::class, 'updateLead'])->whereNumber('id');
     Route::post('leads/{id}/assign', [LeadAndConversationApiController::class, 'assignLead'])->whereNumber('id');
@@ -46,6 +51,4 @@ Route::prefix('v1')->middleware(['service.token', 'throttle:240,1'])->group(func
     Route::get('followup-jobs/due', [AutomationApiController::class, 'getDueFollowups']);
     Route::post('followup-jobs/{id}/ack', [AutomationApiController::class, 'ackFollowupJob'])->whereNumber('id');
     Route::post('followup-jobs/cancel-on-optout', [AutomationApiController::class, 'optOutSuppress']);
-
-    Route::post('woocommerce/order-sync', [AutomationApiController::class, 'syncWooCommerceOrder']);
 });

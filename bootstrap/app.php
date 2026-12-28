@@ -16,8 +16,14 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        // Trust Coolify / Traefik reverse proxy headers for HTTPS & client IP detection.
-        $middleware->trustProxies(at: '*');
+        // Trust Coolify / Traefik private network & loopback proxies only, and exclude X-Forwarded-Prefix.
+        $middleware->trustProxies(
+            at: ['127.0.0.1', '10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', '::1', 'fc00::/7'],
+            headers: Request::HEADER_X_FORWARDED_FOR
+                | Request::HEADER_X_FORWARDED_HOST
+                | Request::HEADER_X_FORWARDED_PORT
+                | Request::HEADER_X_FORWARDED_PROTO
+        );
         $middleware->append(SecurityHeaders::class);
         $middleware->alias([
             'role' => RequireRole::class,

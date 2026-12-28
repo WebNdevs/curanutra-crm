@@ -59,12 +59,12 @@ class SettingsController extends Controller
                 }
                 $parts = parse_url((string) $value);
                 $scheme = strtolower((string) ($parts['scheme'] ?? ''));
-                $host = strtolower((string) ($parts['host'] ?? ''));
+                $host = trim(strtolower((string) ($parts['host'] ?? '')), '[]');
                 if (!in_array($scheme, ['http', 'https'], true) || $host === '') {
                     $fail('Webhook URL must use a valid http or https address.');
                     return;
                 }
-                if (str_starts_with($host, '169.254.') || $host === 'metadata.google.internal' || $host === '0.0.0.0') {
+                if (str_starts_with($host, '169.254.') || $host === 'metadata.google.internal' || $host === '0.0.0.0' || str_starts_with($host, 'fd00:ec2:')) {
                     $fail('Internal metadata hosts are not allowed for webhook URLs.');
                     return;
                 }

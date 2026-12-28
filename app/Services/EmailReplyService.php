@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Conversation;
 use App\Models\Message;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 
@@ -78,7 +79,13 @@ class EmailReplyService
                 'error' => Str::limit($e->getMessage(), 180, ''),
             ]);
 
-            return ['ok' => false, 'error' => 'Email delivery failed: ' . Str::limit($e->getMessage(), 160, '')];
+            Log::warning('SMTP email reply failed', [
+                'conversation_id' => $conversation->id,
+                'actor_user_id' => $actorUserId,
+                'error' => Str::limit($e->getMessage(), 180, ''),
+            ]);
+
+            return ['ok' => false, 'error' => 'Email delivery failed. Please check SMTP configuration in deployment settings.'];
         }
 
         $now = now();
@@ -122,7 +129,10 @@ class EmailReplyService
         }
         if ($mailer === 'smtp') {
             $host = trim((string) config('mail.mailers.smtp.host', ''));
-            return $host !== '' && $host !== '127.0.0.1';
+            $port = (int) config('mail.mailers.smtp.port', 2525);
+            $hasAuth = !empty(config('mail.mailers.smtp.username'));
+
+            return $host !== '' && ($host !== '127.0.0.1' || $hasAuth || $port !== 2525);
         }
 
         return true;

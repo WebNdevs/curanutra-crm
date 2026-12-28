@@ -3,7 +3,7 @@
 @section('content')
 <h1 class="text-2xl font-semibold text-slate-900 mb-6">CRM Overview</h1>
 
-<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 mb-8">
+<div class="grid grid-cols-1 sm:grid-cols-2 {{ !empty($showOpsMetrics) ? 'lg:grid-cols-5' : 'lg:grid-cols-3' }} gap-4 mb-8">
     <div class="bg-white rounded-lg border border-slate-200 p-4">
         <div class="text-xs uppercase tracking-wider text-slate-500">Total Leads</div>
         <div class="text-3xl font-bold text-emerald-900 mt-1">{{ $totalLeads }}</div>
@@ -16,14 +16,16 @@
         <div class="text-xs uppercase tracking-wider text-slate-500">Follow-ups Due</div>
         <div class="text-3xl font-bold text-slate-800 mt-1">{{ $followupsDue }}</div>
     </div>
-    <div class="bg-white rounded-lg border border-slate-200 p-4">
-        <div class="text-xs uppercase tracking-wider text-slate-500">Outbox Pending</div>
-        <div class="text-3xl font-bold text-slate-800 mt-1">{{ $outboxPending }}</div>
-    </div>
-    <div class="bg-white rounded-lg border border-slate-200 p-4">
-        <div class="text-xs uppercase tracking-wider text-slate-500">Failed Webhooks</div>
-        <div class="text-3xl font-bold text-red-700 mt-1">{{ $webhookFailed }}</div>
-    </div>
+    @if(!empty($showOpsMetrics))
+        <div class="bg-white rounded-lg border border-slate-200 p-4">
+            <div class="text-xs uppercase tracking-wider text-slate-500">Outbox Pending</div>
+            <div class="text-3xl font-bold text-slate-800 mt-1">{{ $outboxPending }}</div>
+        </div>
+        <div class="bg-white rounded-lg border border-slate-200 p-4">
+            <div class="text-xs uppercase tracking-wider text-slate-500">Failed Webhooks</div>
+            <div class="text-3xl font-bold text-red-700 mt-1">{{ $webhookFailed }}</div>
+        </div>
+    @endif
 </div>
 
 <div class="grid grid-cols-1 md:grid-cols-2 gap-6">

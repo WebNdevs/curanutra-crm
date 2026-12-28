@@ -9,7 +9,7 @@ use Symfony\Component\HttpFoundation\Response;
 
 class VerifyServiceToken
 {
-    public function handle(Request $request, Closure $next): Response
+    public function handle(Request $request, Closure $next, string ...$allowedTypes): Response
     {
         $bearer = $request->bearerToken();
         if (empty($bearer)) {
@@ -34,7 +34,17 @@ class VerifyServiceToken
             ], 401);
         }
 
-        $token->forceFill(['last_used_at' => now()])->save();
+        if ($allowedTypes !== [] && !in_array((string) $token->service_type, $allowedTypes, true)) {
+            return response()->json([
+                'code' => 'forbidden_service_scope',
+                'message' => 'This service token is not permitted to access this endpoint.',
+                'retryable' => false,
+            ], 403);
+        }
+
+        if (!$token->last_used_at || $token->last_used_at->lt(now()->subMinutes(5))) {
+            $token->forceFill(['last_used_at' => now()])->save();
+        }
         $request->attributes->set('service_token', $token);
 
         return $next($request);

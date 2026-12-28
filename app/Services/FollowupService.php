@@ -81,10 +81,19 @@ class FollowupService
                 ->lockForUpdate()
                 ->get();
 
+            if ($jobs->isEmpty()) {
+                return [];
+            }
+
+            $rulesById = FollowupRule::query()->whereIn('id', $jobs->pluck('rule_id')->unique())->get()->keyBy('id');
+            $leadsById = Lead::query()->with('contact')->whereIn('id', $jobs->pluck('lead_id')->unique())->get()->keyBy('id');
+            $directConvs = Conversation::query()->whereIn('id', $jobs->pluck('conversation_id')->filter()->unique())->get()->keyBy('id');
+            $fallbackConvs = Conversation::query()->whereIn('lead_id', $jobs->pluck('lead_id')->unique())->orderByDesc('id')->get();
+
             $claimed = [];
             foreach ($jobs as $job) {
-                $rule = FollowupRule::query()->find($job->rule_id);
-                $lead = Lead::query()->with('contact')->find($job->lead_id);
+                $rule = $rulesById->get($job->rule_id);
+                $lead = $leadsById->get($job->lead_id);
 
                 if (!$rule || !$rule->enabled || !$lead || in_array($lead->status, ['converted', 'lost', 'archived'], true)) {
                     $job->update(['status' => 'cancelled', 'last_error_code' => 'terminal_or_rule_disabled']);
@@ -92,15 +101,16 @@ class FollowupService
                 }
 
                 $conv = $job->conversation_id
-                    ? Conversation::query()->find($job->conversation_id)
-                    : Conversation::query()->where('lead_id', $lead->id)->where('channel', $rule->channel)->latest('id')->first();
+                    ? $directConvs->get($job->conversation_id)
+                    : $fallbackConvs->first(fn ($c) => (int) $c->lead_id === (int) $lead->id && $c->channel === $rule->channel);
 
                 if ($conv && in_array($conv->control_mode, ['human', 'paused'], true)) {
                     $job->update(['status' => 'cancelled', 'last_error_code' => 'human_or_paused']);
                     continue;
                 }
 
-                if ($conv && $conv->last_inbound_at && $conv->last_inbound_at->greaterThan($job->created_at)) {
+                // Grace window avoids cancelling a newly scheduled follow-up on the same inbound event that created the lead.
+                if ($conv && $conv->last_inbound_at && $conv->last_inbound_at->greaterThan($job->created_at->copy()->addSeconds(15))) {
                     $job->update(['status' => 'cancelled', 'last_error_code' => 'customer_replied']);
                     continue;
                 }
@@ -200,11 +210,19 @@ class FollowupService
             return null;
         }
 
-        $tz = (string) ($cfg['tz'] ?? 'Asia/Kolkata');
-        $local = $utcNow->copy()->setTimezone($tz);
-        $hm = $local->format('H:i');
         $start = (string) $cfg['start'];
         $end = (string) $cfg['end'];
+        if (!preg_match('/^\d{1,2}:\d{2}$/', $start) || !preg_match('/^\d{1,2}:\d{2}$/', $end)) {
+            return null;
+        }
+
+        $tz = (string) ($cfg['tz'] ?? 'Asia/Kolkata');
+        if (!in_array($tz, \DateTimeZone::listIdentifiers(), true)) {
+            $tz = 'Asia/Kolkata';
+        }
+
+        $local = $utcNow->copy()->setTimezone($tz);
+        $hm = $local->format('H:i');
 
         $inQuiet = ($start <= $end)
             ? ($hm >= $start && $hm < $end)
@@ -215,6 +233,9 @@ class FollowupService
         }
 
         [$endHour, $endMin] = array_map('intval', explode(':', $end));
+        if ($endHour > 23 || $endMin > 59) {
+            return null;
+        }
         $targetLocal = $local->copy()->setTime($endHour, $endMin, 0);
         if ($hm >= $start && $start > $end) {
             $targetLocal->addDay();

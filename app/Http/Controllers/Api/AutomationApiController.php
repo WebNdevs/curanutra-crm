@@ -16,6 +16,8 @@ use App\Services\FollowupService;
 use App\Services\LeadService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 
 class AutomationApiController extends Controller
 {
@@ -61,39 +63,57 @@ class AutomationApiController extends Controller
         $limit = min(50, max(1, (int) $request->query('limit', 10)));
         $worker = substr((string) $request->query('worker', 'n8n-default'), 0, 64);
         $channel = (string) $request->query('channel', '');
+        $now = now();
 
-        $query = Outbox::query()
-            ->whereIn('status', ['pending', 'retry'])
-            ->where(function ($q) {
-                $q->whereNull('next_attempt_at')->orWhere('next_attempt_at', '<=', now());
-            });
-
-        // Isolate Messenger, Instagram DM, and Leadgen outbox items from the existing WhatsApp polling workflow.
-        if ($channel === 'messenger') {
-            $query->where('event_type', 'like', 'messenger.%');
-        } elseif ($channel === 'instagram') {
-            $query->where('event_type', 'like', 'instagram.%');
-        } elseif ($channel === 'facebook_lead_ads') {
-            $query->where('event_type', 'like', 'facebook_lead_ads.%');
-        } elseif ($channel !== 'all') {
-            $query->where('event_type', 'not like', 'messenger.%')
-                ->where('event_type', 'not like', 'instagram.%')
-                ->where('event_type', 'not like', 'facebook_lead_ads.%');
-        }
-
-        $rows = $query
-            ->orderBy('id')
-            ->limit($limit)
-            ->get();
-
-        foreach ($rows as $row) {
-            $row->update([
-                'status' => 'processing',
-                'locked_by' => $worker,
-                'locked_at' => now(),
-                'lease_expires_at' => now()->addMinutes(5),
+        // Release stale processing leases first so crashed workers never stall deliveries.
+        Outbox::query()
+            ->where('status', 'processing')
+            ->whereNotNull('lease_expires_at')
+            ->where('lease_expires_at', '<', $now)
+            ->update([
+                'status' => 'retry',
+                'locked_by' => null,
+                'locked_at' => null,
+                'lease_expires_at' => null,
             ]);
-        }
+
+        $rows = DB::transaction(function () use ($limit, $worker, $channel, $now) {
+            $query = Outbox::query()
+                ->whereIn('status', ['pending', 'retry'])
+                ->where(function ($q) use ($now) {
+                    $q->whereNull('next_attempt_at')->orWhere('next_attempt_at', '<=', $now);
+                });
+
+            // Isolate Messenger, Instagram DM, and Leadgen outbox items from the existing WhatsApp polling workflow.
+            if ($channel === 'messenger') {
+                $query->where('event_type', 'like', 'messenger.%');
+            } elseif ($channel === 'instagram') {
+                $query->where('event_type', 'like', 'instagram.%');
+            } elseif ($channel === 'facebook_lead_ads') {
+                $query->where('event_type', 'like', 'facebook_lead_ads.%');
+            } elseif ($channel !== 'all') {
+                $query->where('event_type', 'not like', 'messenger.%')
+                    ->where('event_type', 'not like', 'instagram.%')
+                    ->where('event_type', 'not like', 'facebook_lead_ads.%');
+            }
+
+            $claimed = $query
+                ->orderBy('id')
+                ->limit($limit)
+                ->lockForUpdate()
+                ->get();
+
+            foreach ($claimed as $row) {
+                $row->update([
+                    'status' => 'processing',
+                    'locked_by' => $worker,
+                    'locked_at' => $now,
+                    'lease_expires_at' => $now->copy()->addMinutes(5),
+                ]);
+            }
+
+            return $claimed;
+        });
 
         return response()->json(['items' => $rows]);
     }
@@ -114,7 +134,12 @@ class AutomationApiController extends Controller
         $row->last_error_code = $data['last_error_code'] ?? null;
         if ($data['status'] === 'retry') {
             $row->attempts += 1;
-            $row->next_attempt_at = now()->addMinutes(min(60, 5 * $row->attempts));
+            if ($row->attempts >= 5) {
+                $row->status = 'dead_letter';
+                $row->next_attempt_at = null;
+            } else {
+                $row->next_attempt_at = now()->addMinutes(min(60, 5 * $row->attempts));
+            }
         }
         $row->locked_by = null;
         $row->locked_at = null;
@@ -169,23 +194,32 @@ class AutomationApiController extends Controller
 
     public function listKnowledgeItems(Request $request): JsonResponse
     {
-        $query = KnowledgeItem::query()
-            ->where('status', 'published')
-            ->where(function ($q) {
-                $q->whereNull('effective_from')->orWhere('effective_from', '<=', now());
-            })
-            ->where(function ($q) {
-                $q->whereNull('effective_to')->orWhere('effective_to', '>=', now());
-            });
+        $lang = (string) $request->query('language', '');
+        $productId = (string) $request->query('product_id', '');
+        $ver = (int) Cache::get('cn_kb_cache_ver', 1);
+        $cacheKey = 'cn_kb_items_v' . $ver . '_' . md5($lang . '|' . $productId);
 
-        if ($lang = $request->query('language')) {
-            $query->where('language', (string) $lang);
-        }
-        if ($productId = $request->query('product_id')) {
-            $query->where('product_id', (int) $productId);
-        }
+        $items = Cache::remember($cacheKey, 60, function () use ($lang, $productId) {
+            $query = KnowledgeItem::query()
+                ->where('status', 'published')
+                ->where(function ($q) {
+                    $q->whereNull('effective_from')->orWhere('effective_from', '<=', now());
+                })
+                ->where(function ($q) {
+                    $q->whereNull('effective_to')->orWhere('effective_to', '>=', now());
+                });
 
-        return response()->json(['items' => $query->latest('id')->limit(100)->get()]);
+            if ($lang !== '') {
+                $query->where('language', $lang);
+            }
+            if ($productId !== '') {
+                $query->where('product_id', (int) $productId);
+            }
+
+            return $query->latest('id')->limit(100)->get();
+        });
+
+        return response()->json(['items' => $items]);
     }
 
     public function storeAiRun(Request $request): JsonResponse
@@ -297,9 +331,32 @@ class AutomationApiController extends Controller
             return response()->json(['matched' => false, 'reason' => 'no_matching_contact']);
         }
 
+        $orderStatus = strtolower(trim((string) ($data['order_status'] ?? '')));
+        if (in_array($orderStatus, ['cancelled', 'failed', 'refunded', 'trash'], true)) {
+            return response()->json([
+                'matched' => false,
+                'reason' => 'non_convertible_order_status',
+            ]);
+        }
+
+        $orderId = (int) $data['order_id'];
+        $existingLinked = Lead::query()
+            ->where('contact_id', $contact->id)
+            ->where('converted_order_id', $orderId)
+            ->latest('id')
+            ->first();
+
+        if ($existingLinked) {
+            return response()->json([
+                'matched' => true,
+                'lead_id' => $existingLinked->id,
+                'already_linked' => true,
+            ]);
+        }
+
         $lead = Lead::query()
             ->where('contact_id', $contact->id)
-            ->whereNotIn('status', ['lost', 'archived'])
+            ->whereNotIn('status', ['converted', 'lost', 'archived'])
             ->latest('id')
             ->first();
 
@@ -307,25 +364,22 @@ class AutomationApiController extends Controller
             return response()->json(['matched' => false, 'reason' => 'no_active_lead']);
         }
 
-        $alreadyLinked = (int) $lead->converted_order_id === (int) $data['order_id'];
-        if (!$alreadyLinked) {
-            $lead->update([
-                'converted_order_id' => (int) $data['order_id'],
-                'status' => 'converted',
-                'last_activity_at' => now(),
-            ]);
-            $followupService->cancelPendingForLead($lead->id, 'order_converted');
+        $lead->update([
+            'converted_order_id' => $orderId,
+            'status' => 'converted',
+            'last_activity_at' => now(),
+        ]);
+        $followupService->cancelPendingForLead($lead->id, 'order_converted');
 
-            AuditService::log('system', null, 'lead.converted_woocommerce', 'lead', $lead->id, [
-                'order_id' => (int) $data['order_id'],
-                'order_status' => $data['order_status'] ?? 'unknown',
-            ]);
-        }
+        AuditService::log('system', null, 'lead.converted_woocommerce', 'lead', $lead->id, [
+            'order_id' => $orderId,
+            'order_status' => $data['order_status'] ?? 'unknown',
+        ]);
 
         return response()->json([
             'matched' => true,
             'lead_id' => $lead->id,
-            'already_linked' => $alreadyLinked,
+            'already_linked' => false,
         ]);
     }
 }

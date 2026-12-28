@@ -3,7 +3,7 @@ FROM node:22-alpine AS assets
 WORKDIR /app
 COPY package.json package-lock.json vite.config.js ./
 COPY resources ./resources
-RUN npm ci && npm run build
+RUN npm ci --ignore-scripts && npm run build
 
 # Stage 2: Production PHP 8.3 FPM + Nginx + Supervisor
 FROM php:8.3-fpm-alpine

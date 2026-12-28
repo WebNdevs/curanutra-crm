@@ -8,12 +8,14 @@ use App\Models\Conversation;
 use App\Models\Lead;
 use App\Models\Message;
 use App\Models\Setting;
+use App\Models\User;
 use App\Services\AiSafetyGuardService;
 use App\Services\AssignmentService;
 use App\Services\AuditService;
 use App\Services\ConversationService;
 use App\Services\FollowupService;
 use App\Services\LeadService;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -64,7 +66,15 @@ class LeadAndConversationApiController extends Controller
             $data['source_external_id'] = Str::limit((string) $request->header('Idempotency-Key'), 190, '');
         }
 
-        $res = $leadService->createLead($data, null);
+        try {
+            $res = $leadService->createLead($data, null);
+        } catch (\InvalidArgumentException $e) {
+            return response()->json([
+                'code' => 'validation_error',
+                'message' => $e->getMessage(),
+                'retryable' => false,
+            ], 422);
+        }
         $lead = $res['lead'];
         $shouldAutoAssign = (bool) ($data['auto_assign'] ?? ($data['source_channel'] === 'website'));
 
@@ -163,16 +173,16 @@ class LeadAndConversationApiController extends Controller
             'converted_order_id' => 'nullable|integer|min:1',
         ]);
 
-        if (!empty($data['converted_order_id'])) {
-            $lead->converted_order_id = (int) $data['converted_order_id'];
-            $lead->save();
-        }
-
         if (!empty($data['status'])) {
             $res = $leadService->updateStatus($lead, $data['status'], null, (string) ($data['loss_reason'] ?? ''));
             if (!$res['ok']) {
                 return response()->json(['code' => 'invalid_transition', 'message' => $res['error'] ?? 'Failed.'], 400);
             }
+        }
+
+        if (!empty($data['converted_order_id'])) {
+            $lead->converted_order_id = (int) $data['converted_order_id'];
+            $lead->save();
         }
 
         return response()->json(['ok' => true, 'lead' => $lead->fresh()]);
@@ -193,6 +203,10 @@ class LeadAndConversationApiController extends Controller
         ]);
 
         if (($data['mode'] ?? 'round_robin') === 'manual' && !empty($data['user_id'])) {
+            $targetUser = User::query()->whereKey((int) $data['user_id'])->where('is_active', true)->where('role', '!=', 'analyst')->first();
+            if (!$targetUser) {
+                return response()->json(['code' => 'invalid_target_user', 'message' => 'Target user is inactive or read-only.'], 422);
+            }
             $assignmentService->assignManual($lead, (int) $data['user_id'], null, (string) ($data['reason'] ?? 'api_manual'));
             return response()->json(['ok' => true, 'assigned_user_id' => (int) $data['user_id']]);
         }
@@ -203,10 +217,14 @@ class LeadAndConversationApiController extends Controller
 
     public function getMessages(int $id): JsonResponse
     {
-        $conv = Conversation::query()->with(['contact', 'messages'])->find($id);
+        $conv = Conversation::query()->with('contact')->find($id);
         if (!$conv) {
             return response()->json(['code' => 'not_found', 'message' => 'Conversation not found.'], 404);
         }
+
+        $recent = $conv->messages()->reorder('id', 'desc')->limit(50)->get()->reverse()->values();
+        $conv->setRelation('messages', $recent);
+
         return response()->json($conv);
     }
 
@@ -272,18 +290,22 @@ class LeadAndConversationApiController extends Controller
             $lead->refresh();
         }
 
-        ChannelIdentity::query()->firstOrCreate(
-            [
-                'channel' => $data['channel'],
-                'provider_account_id' => trim((string) ($data['provider_account_id'] ?? '')),
-                'external_user_id' => $data['external_user_id'],
-            ],
-            [
-                'contact_id' => $lead->contact_id,
-                'verified_at' => now(),
-                'created_at' => now(),
-            ]
-        );
+        try {
+            ChannelIdentity::query()->firstOrCreate(
+                [
+                    'channel' => $data['channel'],
+                    'provider_account_id' => trim((string) ($data['provider_account_id'] ?? '')),
+                    'external_user_id' => $data['external_user_id'],
+                ],
+                [
+                    'contact_id' => $lead->contact_id,
+                    'verified_at' => now(),
+                    'created_at' => now(),
+                ]
+            );
+        } catch (UniqueConstraintViolationException) {
+            // Safe ignore under parallel burst for the same external user.
+        }
 
         $conv = Conversation::query()
             ->where('contact_id', $lead->contact_id)
@@ -305,30 +327,47 @@ class LeadAndConversationApiController extends Controller
             $conv->update(['provider_conversation_id' => $data['external_user_id']]);
         }
 
-        $msg = DB::transaction(function () use ($conv, $data, $msgKey) {
-            $now = now();
-            $m = Message::query()->create([
-                'conversation_id' => $conv->id,
-                'provider_message_id' => $data['provider_message_id'],
-                'idempotency_key' => $msgKey,
-                'direction' => 'inbound',
-                'sender_type' => 'customer',
-                'message_type' => $data['message_type'] ?? 'text',
-                'body' => $data['text'] ?? '',
-                'provider_status' => 'received',
-            ]);
+        try {
+            $msg = DB::transaction(function () use ($conv, $data, $msgKey) {
+                $now = now();
+                $m = Message::query()->create([
+                    'conversation_id' => $conv->id,
+                    'provider_message_id' => $data['provider_message_id'],
+                    'idempotency_key' => $msgKey,
+                    'direction' => 'inbound',
+                    'sender_type' => 'customer',
+                    'message_type' => $data['message_type'] ?? 'text',
+                    'body' => $data['text'] ?? '',
+                    'provider_status' => 'received',
+                ]);
 
-            $conv->update([
-                'status' => 'waiting_team',
-                'last_inbound_at' => $now,
-                'last_message_at' => $now,
-            ]);
+                $conv->update([
+                    'status' => 'waiting_team',
+                    'last_inbound_at' => $now,
+                    'last_message_at' => $now,
+                ]);
 
-            return $m;
-        });
+                return $m;
+            });
+        } catch (UniqueConstraintViolationException) {
+            $dupMsg = Message::query()->where('idempotency_key', $msgKey)->firstOrFail();
+            return response()->json([
+                'duplicate' => true,
+                'conversation_id' => $dupMsg->conversation_id,
+                'lead_id' => $lead->id,
+                'contact_id' => $lead->contact_id,
+                'message_id' => $dupMsg->id,
+                'control_mode' => $conv->control_mode,
+                'ai_auto_send_enabled' => (bool) Setting::getVal('flag_ai_auto_send', false),
+                'opt_out' => false,
+            ], 200);
+        }
 
         $bodyLower = strtolower(trim((string) ($data['text'] ?? '')));
-        $isOptOut = in_array($bodyLower, ['stop', 'unsubscribe', 'optout', 'opt out', 'band karo', 'mat bhejo'], true);
+        $isOptOut = $bodyLower !== '' && preg_match(
+            '/^(?:please\s+)?(?:stop|unsubscribe|opt[\s-]*out|band\s*karo|mat\s*bhejo)(?:[\s!.,]+(?:please|me|bhai|yaar|now|messages?))?[\s!.,]*$/iu',
+            $bodyLower
+        ) === 1;
         if ($isOptOut) {
             $followupService->cancelOnOptOut((int) $lead->contact_id, $data['channel']);
             $convService->setControlMode($conv, 'paused', null, 'customer_opt_out');
@@ -429,6 +468,20 @@ class LeadAndConversationApiController extends Controller
                     'retryable' => false,
                 ], 422);
             }
+
+            $medicalViolation = AiSafetyGuardService::detectProhibitedMedicalOrSafetyClaim($data['text']);
+            if ($medicalViolation !== null) {
+                $convService->setControlMode($conv, 'human', null, $medicalViolation);
+                AuditService::log('system', null, 'ai.outbound_blocked_medical', 'conversation', $conv->id, [
+                    'reason' => $medicalViolation,
+                ]);
+
+                return response()->json([
+                    'code' => 'medical_claim_blocked',
+                    'message' => 'AI outbound blocked: disease-cure, prescription-stoppage, or pregnancy claims require human handling.',
+                    'retryable' => false,
+                ], 422);
+            }
         }
 
         if ($conv->channel === 'messenger' && empty($conv->provider_conversation_id)) {
@@ -502,14 +555,27 @@ class LeadAndConversationApiController extends Controller
             'failure_code' => 'nullable|string|max:100',
         ]);
 
-        $msg->provider_status = $data['provider_status'];
+        $rank = ['unknown' => 0, 'queued' => 1, 'sent' => 2, 'delivered' => 3, 'read' => 4, 'failed' => 2];
+        $currentRank = $rank[$msg->provider_status ?? 'unknown'] ?? 0;
+        $nextStatus = (string) $data['provider_status'];
+        $nextRank = $rank[$nextStatus] ?? 0;
+
+        // Prevent stale delayed webhooks from regressing delivered/read messages back to queued/sent/failed.
+        if (!($msg->provider_status === 'delivered' && $nextStatus === 'failed')
+            && !($msg->provider_status === 'read')
+            && ($nextStatus === 'failed' || $nextRank >= $currentRank)) {
+            $msg->provider_status = $nextStatus;
+        } elseif ($msg->provider_status === 'unknown' || empty($msg->provider_status)) {
+            $msg->provider_status = $nextStatus;
+        }
+
         if (!empty($data['provider_message_id'])) {
             $msg->provider_message_id = $data['provider_message_id'];
         }
         if (!empty($data['failure_code'])) {
             $msg->failure_code = $data['failure_code'];
         }
-        if ($data['provider_status'] === 'sent' && !$msg->sent_at) {
+        if ($msg->provider_status === 'sent' && !$msg->sent_at) {
             $msg->sent_at = now();
         }
         $msg->save();

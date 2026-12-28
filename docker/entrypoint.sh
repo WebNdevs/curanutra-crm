@@ -3,9 +3,8 @@ set -e
 
 cd /var/www/html
 
-# Ensure writable runtime directories
-chown -R www-data:www-data storage bootstrap/cache
-chmod -R 775 storage bootstrap/cache
+# Ensure writable runtime directories before migrations/caching
+mkdir -p storage/framework/sessions storage/framework/views storage/framework/cache storage/logs bootstrap/cache
 
 # Wait for database port if DB_HOST is set (useful when DB boots alongside app)
 if [ -n "$DB_HOST" ] && [ "$DB_CONNECTION" != "sqlite" ]; then
@@ -27,5 +26,9 @@ php artisan migrate --force --no-interaction
 php artisan config:cache
 php artisan route:cache
 php artisan view:cache
+
+# Re-apply ownership after root-run artisan cache commands so www-data can write views/logs cleanly
+chown -R www-data:www-data storage bootstrap/cache
+chmod -R 775 storage bootstrap/cache
 
 exec /usr/bin/supervisord -c /etc/supervisord.conf

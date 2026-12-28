@@ -8,20 +8,21 @@
         <h2 class="text-base font-semibold mb-3">Configure Agent Routing Profile</h2>
         <form method="post" action="{{ route('crm.team.profiles.store') }}" class="space-y-3 text-sm">
             @csrf
-            <div class="grid grid-cols-2 gap-3">
-                <select name="user_id" required class="rounded border border-slate-300 px-3 py-1.5">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <select name="user_id" aria-label="Staff user" required class="rounded border border-slate-300 px-3 py-1.5">
                     <option value="">Select Staff User...</option>
                     @foreach($users as $u)
-                        <option value="{{ $u->id }}">{{ $u->name }} ({{ $u->role }})</option>
+                        @if($u->role === 'analyst') @continue @endif
+                        <option value="{{ $u->id }}" @selected(old('user_id') == $u->id)>{{ $u->name }} ({{ $u->role }})</option>
                     @endforeach
                 </select>
-                <input type="text" name="routing_group" value="default" placeholder="Routing Group" class="rounded border border-slate-300 px-3 py-1.5">
-                <input type="number" name="team_id" value="1" min="1" placeholder="Team ID" class="rounded border border-slate-300 px-3 py-1.5">
-                <input type="number" name="max_open_leads" value="50" min="1" placeholder="Max Open Leads" class="rounded border border-slate-300 px-3 py-1.5">
-                <input type="time" name="work_start" value="09:00" class="rounded border border-slate-300 px-3 py-1.5">
-                <input type="time" name="work_end" value="20:00" class="rounded border border-slate-300 px-3 py-1.5">
+                <input type="text" name="routing_group" value="{{ old('routing_group', 'default') }}" aria-label="Routing group" placeholder="Routing Group" class="rounded border border-slate-300 px-3 py-1.5">
+                <input type="number" name="team_id" value="{{ old('team_id', 1) }}" min="1" aria-label="Team ID" placeholder="Team ID" class="rounded border border-slate-300 px-3 py-1.5">
+                <input type="number" name="max_open_leads" value="{{ old('max_open_leads', 50) }}" min="1" aria-label="Max open leads" placeholder="Max Open Leads" class="rounded border border-slate-300 px-3 py-1.5">
+                <input type="time" name="work_start" value="{{ old('work_start', '09:00') }}" aria-label="Work hours start" class="rounded border border-slate-300 px-3 py-1.5">
+                <input type="time" name="work_end" value="{{ old('work_end', '20:00') }}" aria-label="Work hours end" class="rounded border border-slate-300 px-3 py-1.5">
             </div>
-            <div class="flex gap-4">
+            <div class="flex flex-wrap gap-4">
                 <label class="flex items-center gap-1.5"><input type="checkbox" name="active" value="1" checked> Active</label>
                 <label class="flex items-center gap-1.5"><input type="checkbox" name="accepts_new_leads" value="1" checked> Accepts New Leads</label>
             </div>
@@ -34,18 +35,18 @@
         <h2 class="text-base font-semibold mb-3">Create CRM Staff Account</h2>
         <form method="post" action="{{ route('crm.team.users.store') }}" class="space-y-3 text-sm">
             @csrf
-            <div class="grid grid-cols-2 gap-3">
-                <input type="text" name="name" placeholder="Full Name" required class="rounded border border-slate-300 px-3 py-1.5">
-                <input type="email" name="email" placeholder="Work Email" required class="rounded border border-slate-300 px-3 py-1.5">
-                <select name="role" class="rounded border border-slate-300 px-3 py-1.5">
-                    <option value="agent">Agent</option>
-                    <option value="supervisor">Supervisor</option>
-                    <option value="analyst">Analyst (Read-only)</option>
-                    <option value="admin">Admin</option>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <input type="text" name="name" value="{{ old('name') }}" aria-label="Full name" placeholder="Full Name" required class="rounded border border-slate-300 px-3 py-1.5">
+                <input type="email" name="email" value="{{ old('email') }}" aria-label="Work email" placeholder="Work Email" required class="rounded border border-slate-300 px-3 py-1.5">
+                <select name="role" aria-label="Staff role" class="rounded border border-slate-300 px-3 py-1.5">
+                    <option value="agent" @selected(old('role') === 'agent')>Agent</option>
+                    <option value="supervisor" @selected(old('role') === 'supervisor')>Supervisor</option>
+                    <option value="analyst" @selected(old('role') === 'analyst')>Analyst (Read-only)</option>
+                    <option value="admin" @selected(old('role') === 'admin')>Admin</option>
                 </select>
-                <input type="number" name="team_id" value="1" min="1" placeholder="Team ID" class="rounded border border-slate-300 px-3 py-1.5">
+                <input type="number" name="team_id" value="{{ old('team_id', 1) }}" min="1" aria-label="Team ID" placeholder="Team ID" class="rounded border border-slate-300 px-3 py-1.5">
             </div>
-            <input type="password" name="password" placeholder="Strong Password (min 12 chars)" required minlength="12" class="w-full rounded border border-slate-300 px-3 py-1.5">
+            <input type="password" name="password" aria-label="Password" placeholder="Strong Password (min 12 chars)" required minlength="12" class="w-full rounded border border-slate-300 px-3 py-1.5">
             <button type="submit" class="rounded bg-slate-800 text-white px-4 py-1.5 font-medium cursor-pointer">Create Staff User</button>
         </form>
     </div>
@@ -69,7 +70,7 @@
                             <span class="px-2 py-0.5 rounded text-xs font-semibold {{ $p->active ? 'bg-emerald-100 text-emerald-900' : 'bg-red-100 text-red-900' }}">{{ $p->active ? 'Active' : 'Inactive' }}</span>
                         </td>
                         <td class="p-3 text-right">
-                            <form method="post" action="{{ route('crm.team.profiles.destroy', $p->id) }}">
+                            <form method="post" action="{{ route('crm.team.profiles.destroy', $p->id) }}" data-confirm="Remove {{ $p->user?->name ?: 'this user' }} from routing group {{ $p->routing_group }}?" data-confirm-label="Remove">
                                 @csrf @method('DELETE')
                                 <button type="submit" class="rounded border border-slate-300 px-2 py-1 text-xs hover:bg-slate-50 cursor-pointer">Remove</button>
                             </form>

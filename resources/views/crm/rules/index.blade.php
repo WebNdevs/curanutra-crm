@@ -7,27 +7,27 @@
     <h2 class="text-base font-semibold mb-3">Create Consent-Aware Follow-up Rule (Starts Disabled)</h2>
     <form method="post" action="{{ route('crm.rules.store') }}" class="flex flex-wrap gap-2 text-sm">
         @csrf
-        <input type="text" name="name" placeholder="Rule Name (e.g. 2hr Gentle Check-in)" required class="rounded border border-slate-300 px-3 py-1.5 flex-1 min-w-52">
-        <select name="trigger_type" class="rounded border border-slate-300 px-3 py-1.5">
-            <option value="no_reply_after_interval">no_reply_after_interval</option>
-            <option value="lead_created">lead_created</option>
-            <option value="callback_requested">callback_requested</option>
-            <option value="manual_task">manual_task</option>
+        <input type="text" name="name" value="{{ old('name') }}" aria-label="Rule name" placeholder="Rule Name (e.g. 2hr Gentle Check-in)" required class="rounded border border-slate-300 px-3 py-1.5 flex-1 min-w-44">
+        <select name="trigger_type" aria-label="Trigger type" class="rounded border border-slate-300 px-3 py-1.5 w-full sm:w-auto">
+            <option value="no_reply_after_interval" @selected(old('trigger_type') === 'no_reply_after_interval')>No Reply After Interval</option>
+            <option value="lead_created" @selected(old('trigger_type') === 'lead_created')>Lead Created</option>
+            <option value="callback_requested" @selected(old('trigger_type') === 'callback_requested')>Callback Requested</option>
+            <option value="manual_task" @selected(old('trigger_type') === 'manual_task')>Manual Task</option>
         </select>
-        <input type="number" name="delay_minutes" value="120" min="1" class="rounded border border-slate-300 px-3 py-1.5 w-24" title="Delay Minutes">
-        <select name="channel" class="rounded border border-slate-300 px-3 py-1.5">
-            <option value="whatsapp">WhatsApp</option>
-            <option value="instagram">Instagram</option>
-            <option value="messenger">Messenger</option>
+        <input type="number" name="delay_minutes" value="{{ old('delay_minutes', 120) }}" min="1" aria-label="Delay in minutes" class="rounded border border-slate-300 px-3 py-1.5 w-24" title="Delay Minutes">
+        <select name="channel" aria-label="Channel" class="rounded border border-slate-300 px-3 py-1.5 w-full sm:w-auto">
+            <option value="whatsapp" @selected(old('channel') === 'whatsapp')>WhatsApp</option>
+            <option value="instagram" @selected(old('channel') === 'instagram')>Instagram</option>
+            <option value="messenger" @selected(old('channel') === 'messenger')>Messenger</option>
         </select>
-        <select name="content_mode" class="rounded border border-slate-300 px-3 py-1.5">
-            <option value="approved_template">approved_template</option>
-            <option value="approved_snippet">approved_snippet</option>
-            <option value="ai_grounded_draft">ai_grounded_draft</option>
+        <select name="content_mode" aria-label="Content mode" class="rounded border border-slate-300 px-3 py-1.5 w-full sm:w-auto">
+            <option value="approved_template" @selected(old('content_mode') === 'approved_template')>Approved Template</option>
+            <option value="approved_snippet" @selected(old('content_mode') === 'approved_snippet')>Approved Snippet</option>
+            <option value="ai_grounded_draft" @selected(old('content_mode') === 'ai_grounded_draft')>AI Grounded Draft</option>
         </select>
-        <input type="text" name="content_ref" placeholder="Template / Snippet ID" class="rounded border border-slate-300 px-3 py-1.5">
-        <input type="number" name="max_attempts" value="1" min="1" max="5" class="rounded border border-slate-300 px-3 py-1.5 w-20" title="Max Attempts">
-        <button type="submit" class="rounded bg-emerald-800 text-white px-4 py-1.5 font-medium cursor-pointer">Create Rule</button>
+        <input type="text" name="content_ref" value="{{ old('content_ref') }}" aria-label="Template or snippet ID" placeholder="Template / Snippet ID" class="rounded border border-slate-300 px-3 py-1.5 w-full sm:w-auto">
+        <input type="number" name="max_attempts" value="{{ old('max_attempts', 1) }}" min="1" max="10" aria-label="Max attempts" class="rounded border border-slate-300 px-3 py-1.5 w-20" title="Max Attempts">
+        <button type="submit" class="rounded bg-emerald-800 text-white px-4 py-1.5 font-medium cursor-pointer w-full sm:w-auto">Create Rule</button>
     </form>
 </div>
 

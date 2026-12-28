@@ -8,6 +8,7 @@ use App\Models\Lead;
 use App\Models\Outbox;
 use App\Models\WebhookEvent;
 use App\Services\LeadService;
+use App\Services\OperationsScopeService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
@@ -20,17 +21,17 @@ class DashboardController extends Controller
 
         $baseQuery = LeadService::applyScope(Lead::query(), $user);
 
-        $totalLeads = (clone $baseQuery)->count();
-        $unassigned = (clone $baseQuery)
-            ->whereNull('owner_user_id')
-            ->whereNotIn('status', ['lost', 'archived', 'converted'])
-            ->count();
-
         $byStatus = (clone $baseQuery)
             ->select('status', DB::raw('COUNT(*) as cnt'))
             ->groupBy('status')
             ->pluck('cnt', 'status')
             ->all();
+
+        $totalLeads = array_sum($byStatus);
+        $unassigned = (clone $baseQuery)
+            ->whereNull('owner_user_id')
+            ->whereNotIn('status', ['lost', 'archived', 'converted'])
+            ->count();
 
         $bySource = (clone $baseQuery)
             ->select('source_channel', DB::raw('COUNT(*) as cnt'))
@@ -38,9 +39,19 @@ class DashboardController extends Controller
             ->pluck('cnt', 'source_channel')
             ->all();
 
-        $followupsDue = FollowupJob::query()->where('status', 'scheduled')->where('due_at', '<=', now())->count();
-        $outboxPending = Outbox::query()->whereIn('status', ['pending', 'retry'])->count();
-        $webhookFailed = WebhookEvent::query()->whereIn('status', ['retry', 'dead_letter'])->count();
+        $showOpsMetrics = $user->isSupervisorOrAdmin() || $user->hasRole('analyst');
+        $followupsQuery = FollowupJob::query()->where('status', 'scheduled')->where('due_at', '<=', now());
+        if (!$user->hasRole('admin')) {
+            $scopedLeadIds = (clone $baseQuery)->select('id');
+            $followupsQuery->whereIn('lead_id', $scopedLeadIds);
+        }
+        $followupsDue = $followupsQuery->count();
+        $outboxPending = $showOpsMetrics
+            ? OperationsScopeService::applyOutboxScope(Outbox::query(), $user)->whereIn('status', ['pending', 'retry'])->count()
+            : 0;
+        $webhookFailed = $showOpsMetrics
+            ? OperationsScopeService::applyWebhookScope(WebhookEvent::query(), $user)->whereIn('status', ['retry', 'dead_letter'])->count()
+            : 0;
 
         return view('crm.overview', compact(
             'totalLeads',
@@ -49,7 +60,8 @@ class DashboardController extends Controller
             'bySource',
             'followupsDue',
             'outboxPending',
-            'webhookFailed'
+            'webhookFailed',
+            'showOpsMetrics'
         ));
     }
 }

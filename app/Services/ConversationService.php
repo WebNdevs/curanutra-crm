@@ -6,6 +6,8 @@ use App\Models\Conversation;
 use App\Models\Lead;
 use App\Models\Message;
 use App\Models\Outbox;
+use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -15,6 +17,65 @@ class ConversationService
     public const VALID_CHANNELS = ['whatsapp', 'instagram', 'messenger', 'website'];
     public const VALID_DELIVERY_CHANNELS = ['email', 'whatsapp', 'instagram', 'messenger'];
 
+    public static function applyScope(Builder $query, User $user): Builder
+    {
+        if ($user->hasRole('admin')) {
+            return $query;
+        }
+
+        if ($user->hasRole('supervisor', 'analyst')) {
+            return $query->where(function (Builder $q) use ($user) {
+                $q->whereHas('lead', fn (Builder $lq) => $lq->where('team_id', $user->team_id))
+                    ->orWhere(function (Builder $standalone) use ($user) {
+                        $standalone->whereNull('lead_id')
+                            ->whereHas('assignee', fn (Builder $uq) => $uq->where('team_id', $user->team_id));
+                    })
+                    ->orWhere(function (Builder $unassignedStandalone) use ($user) {
+                        if ((int) $user->team_id === 1) {
+                            $unassignedStandalone->whereNull('lead_id')->whereNull('assigned_user_id');
+                        } else {
+                            $unassignedStandalone->whereRaw('1 = 0');
+                        }
+                    });
+            });
+        }
+
+        return $query->where(function (Builder $q) use ($user) {
+            $q->where('assigned_user_id', $user->id)
+                ->orWhere(function (Builder $unassigned) use ($user) {
+                    $unassigned->whereNull('assigned_user_id')
+                        ->where(function (Builder $teamCheck) use ($user) {
+                            $teamCheck->whereHas('lead', fn (Builder $lq) => $lq->where('team_id', $user->team_id));
+                            if ((int) $user->team_id === 1) {
+                                $teamCheck->orWhereNull('lead_id');
+                            }
+                        });
+                });
+        });
+    }
+
+    public static function userCanAccessConversation(User $user, Conversation $conversation): bool
+    {
+        if ($user->hasRole('admin')) {
+            return true;
+        }
+
+        $conversation->loadMissing(['lead', 'assignee']);
+        $teamId = $conversation->lead?->team_id
+            ?? $conversation->assignee?->team_id
+            ?? 1;
+
+        if ($user->hasRole('supervisor', 'analyst')) {
+            return (int) $teamId === (int) $user->team_id;
+        }
+
+        if ((int) $conversation->assigned_user_id === (int) $user->id) {
+            return true;
+        }
+
+        return is_null($conversation->assigned_user_id) && (int) $teamId === (int) $user->team_id;
+    }
+
     public function getOrCreateForLead(Lead $lead, string $channel = 'whatsapp'): Conversation
     {
         if (!in_array($channel, self::VALID_CHANNELS, true)) {
@@ -22,12 +83,18 @@ class ConversationService
         }
 
         $existing = Conversation::query()
-            ->where('lead_id', $lead->id)
+            ->where(function (Builder $q) use ($lead) {
+                $q->where('lead_id', $lead->id)
+                    ->orWhere('contact_id', $lead->contact_id);
+            })
             ->where('channel', $channel)
             ->latest('id')
             ->first();
 
         if ($existing) {
+            if (!$existing->assigned_user_id && $lead->owner_user_id) {
+                $existing->update(['assigned_user_id' => $lead->owner_user_id]);
+            }
             return $existing;
         }
 

@@ -13,6 +13,8 @@ use App\Services\ConversationService;
 use App\Services\LeadService;
 use App\Services\WooCommerceService;
 use App\Support\DisplayTime;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -23,8 +25,18 @@ class LeadController extends Controller
     public function index(Request $request): View
     {
         $user = $request->user();
-        $query = LeadService::applyScope(Lead::query()->with(['contact', 'owner']), $user)->latest('id');
+        $query = $this->applyIndexFilters(
+            LeadService::applyScope(Lead::query()->with(['contact', 'owner']), $user)->latest('id'),
+            $request
+        );
 
+        $leads = $query->paginate(25)->withQueryString();
+
+        return view('crm.leads.index', compact('leads'));
+    }
+
+    private function applyIndexFilters(Builder $query, Request $request): Builder
+    {
         if ($status = $request->query('status')) {
             if (in_array($status, LeadService::VALID_STATUSES, true)) {
                 $query->where('status', $status);
@@ -36,16 +48,15 @@ class LeadController extends Controller
             }
         }
         if ($search = trim((string) $request->query('s', ''))) {
-            $query->whereHas('contact', function ($q) use ($search) {
-                $q->where('display_name', 'like', "%{$search}%")
-                    ->orWhere('normalized_phone', 'like', "%{$search}%")
-                    ->orWhere('normalized_email', 'like', "%{$search}%");
+            $escaped = addcslashes($search, '\\%_');
+            $query->whereHas('contact', function ($q) use ($escaped) {
+                $q->where('display_name', 'like', "%{$escaped}%")
+                    ->orWhere('normalized_phone', 'like', "%{$escaped}%")
+                    ->orWhere('normalized_email', 'like', "%{$escaped}%");
             });
         }
 
-        $leads = $query->paginate(25)->withQueryString();
-
-        return view('crm.leads.index', compact('leads'));
+        return $query;
     }
 
     public function store(Request $request, LeadService $leadService): RedirectResponse
@@ -73,7 +84,7 @@ class LeadController extends Controller
                 'owner_user_id' => $request->user()->id,
             ], $request->user()->id);
         } catch (\InvalidArgumentException $e) {
-            return back()->with('error', $e->getMessage());
+            return back()->withInput()->with('error', $e->getMessage());
         }
 
         return redirect()
@@ -91,12 +102,14 @@ class LeadController extends Controller
             abort(403);
         }
 
-        $staffQuery = User::query()->where('is_active', true)->orderBy('name');
+        $staffQuery = User::query()->where('is_active', true)->where('role', '!=', 'analyst')->orderBy('name');
         if (!$request->user()->hasRole('admin')) {
             $staffQuery->where('team_id', $request->user()->team_id);
         }
         $staff = $staffQuery->get();
-        $wcOrders = $wcService->findOrdersByCustomer($lead->contact?->normalized_email, $lead->contact?->normalized_phone);
+        $wcOrders = $request->user()->hasRole('analyst')
+            ? []
+            : $wcService->findOrdersByCustomer($lead->contact?->normalized_email, $lead->contact?->normalized_phone);
 
         return view('crm.leads.show', compact('lead', 'staff', 'wcOrders'));
     }
@@ -107,8 +120,10 @@ class LeadController extends Controller
             abort(403, 'Only Admin or Supervisor can export lead data.');
         }
 
-        $leads = LeadService::applyScope(Lead::query()->with(['contact', 'owner']), $request->user())
-            ->latest('id')
+        $leads = $this->applyIndexFilters(
+            LeadService::applyScope(Lead::query()->with(['contact', 'owner']), $request->user())->latest('id'),
+            $request
+        )
             ->limit(2000)
             ->get();
 
@@ -201,11 +216,22 @@ class LeadController extends Controller
             return back()->withInput()->with('error', 'At least one of name, phone, or email is required.');
         }
 
-        $lead->contact->update([
-            'display_name' => $name,
-            'normalized_phone' => $phone,
-            'normalized_email' => $email,
-        ]);
+        if ($phone !== null && \App\Models\Contact::query()->where('normalized_phone', $phone)->where('id', '!=', $lead->contact_id)->exists()) {
+            return back()->withInput()->with('error', 'Another contact already uses this phone number.');
+        }
+        if ($email !== null && \App\Models\Contact::query()->where('normalized_email', $email)->where('id', '!=', $lead->contact_id)->exists()) {
+            return back()->withInput()->with('error', 'Another contact already uses this email address.');
+        }
+
+        try {
+            $lead->contact->update([
+                'display_name' => $name,
+                'normalized_phone' => $phone,
+                'normalized_email' => $email,
+            ]);
+        } catch (UniqueConstraintViolationException) {
+            return back()->withInput()->with('error', 'Phone number or email address is already assigned to another contact.');
+        }
         $lead->update(['last_activity_at' => now()]);
 
         AuditService::log('user', $request->user()->id, 'contact.updated', 'contact', $lead->contact_id, [
@@ -245,8 +271,11 @@ class LeadController extends Controller
             return back()->with('error', 'Select an agent.');
         }
 
-        $targetUser = User::query()->whereKey((int) $data['target_user_id'])->where('is_active', true)->first();
-        if (!$targetUser || (!$request->user()->hasRole('admin') && (int) $targetUser->team_id !== (int) $request->user()->team_id)) {
+        $targetUser = User::query()->whereKey((int) $data['target_user_id'])->where('is_active', true)->where('role', '!=', 'analyst')->first();
+        if (!$targetUser) {
+            return back()->with('error', 'Selected user is inactive or read-only.');
+        }
+        if (!$request->user()->hasRole('admin') && (int) $targetUser->team_id !== (int) $request->user()->team_id) {
             abort(403, 'Cannot assign lead outside your team.');
         }
 

@@ -66,6 +66,38 @@ class WebhookIngressController extends Controller
             ], 422);
         }
 
+        if ($channel === 'whatsapp' && isset($payload['object']) && $payload['object'] !== 'whatsapp_business_account') {
+            return response()->json([
+                'code' => 'channel_mismatch',
+                'message' => 'Payload object does not match WhatsApp Business Account events.',
+            ], 422);
+        }
+
+        $unitPayloads = $this->splitMetaBatchPayloads($channel, $payload);
+        if (count($unitPayloads) > 1) {
+            $eventIds = [];
+            $allDuplicates = true;
+            foreach ($unitPayloads as $subPayload) {
+                $subEffective = (in_array($channel, ['messenger', 'instagram'], true) && $this->isLeadgenPayload($subPayload))
+                    ? 'facebook_lead_ads'
+                    : $channel;
+                $subExtId = $this->resolveExternalEventId($request, $subEffective, $subPayload);
+                $subType = $this->resolveEventType($subEffective, $subPayload);
+                $res = $ingestion->ingest($subEffective, Str::limit($subExtId, 190, ''), $subType, $subPayload);
+                $eventIds[] = $res['event']->id;
+                if (!$res['duplicate']) {
+                    $allDuplicates = false;
+                }
+            }
+
+            return response()->json([
+                'accepted' => true,
+                'duplicate' => $allDuplicates,
+                'internal_event_id' => $eventIds[0],
+                'internal_event_ids' => $eventIds,
+            ], $allDuplicates ? 200 : 202);
+        }
+
         // Meta uses one Page/IG webhook URL for Messenger/IG and Lead Ads; route leadgen cleanly without mixing channels.
         $effectiveChannel = (in_array($channel, ['messenger', 'instagram'], true) && $this->isLeadgenPayload($payload))
             ? 'facebook_lead_ads'
@@ -82,11 +114,51 @@ class WebhookIngressController extends Controller
         ], $result['duplicate'] ? 200 : 202);
     }
 
+    /**
+     * Split batched Meta entry/messaging/changes webhooks into individual unit payloads
+     * so every event gets a distinct external_event_id and none are silently dropped.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    private function splitMetaBatchPayloads(string $channel, array $payload): array
+    {
+        if (!in_array($channel, ['messenger', 'instagram', 'facebook_lead_ads'], true)
+            || empty($payload['entry']) || !is_array($payload['entry'])) {
+            return [$payload];
+        }
+
+        $items = [];
+        foreach ($payload['entry'] as $entry) {
+            if (!is_array($entry)) {
+                continue;
+            }
+            if (!empty($entry['messaging']) && is_array($entry['messaging'])) {
+                foreach ($entry['messaging'] as $msgItem) {
+                    $singleEntry = $entry;
+                    unset($singleEntry['changes']);
+                    $singleEntry['messaging'] = [$msgItem];
+                    $items[] = array_merge($payload, ['entry' => [$singleEntry]]);
+                }
+            }
+            if (!empty($entry['changes']) && is_array($entry['changes'])) {
+                foreach ($entry['changes'] as $changeItem) {
+                    $singleEntry = $entry;
+                    unset($singleEntry['messaging']);
+                    $singleEntry['changes'] = [$changeItem];
+                    $items[] = array_merge($payload, ['entry' => [$singleEntry]]);
+                }
+            }
+        }
+
+        return count($items) > 1 ? $items : [$payload];
+    }
+
     private function resolveExternalEventId(Request $request, string $channel, array $payload): string
     {
+        $allowIdempotencyHeader = in_array($channel, ['website', 'woocommerce'], true);
         $explicit = $payload['external_event_id']
             ?? $payload['id']
-            ?? $request->header('Idempotency-Key');
+            ?? ($allowIdempotencyHeader ? $request->header('Idempotency-Key') : null);
 
         if (!empty($explicit)) {
             return (string) $explicit;
@@ -130,7 +202,7 @@ class WebhookIngressController extends Controller
             }
         }
 
-        return hash('sha256', (string) $request->getContent());
+        return hash('sha256', (string) json_encode($payload) ?: (string) $request->getContent());
     }
 
     private function isLeadgenPayload(array $payload): bool

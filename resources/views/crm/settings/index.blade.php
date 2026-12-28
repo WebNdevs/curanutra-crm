@@ -22,15 +22,15 @@
                     <option value="bsp" @selected($cfg['whatsapp_mode'] === 'bsp')>Approved BSP</option>
                 </select>
             </div>
-            <div class="grid grid-cols-2 gap-3">
-                <div><label class="block text-slate-600 mb-1">WABA ID</label><input type="text" name="whatsapp_waba_id" value="{{ $cfg['whatsapp_waba_id'] }}" class="w-full rounded border border-slate-300 px-3 py-1.5"></div>
-                <div><label class="block text-slate-600 mb-1">WA Phone Number ID</label><input type="text" name="whatsapp_phone_id" value="{{ $cfg['whatsapp_phone_id'] }}" class="w-full rounded border border-slate-300 px-3 py-1.5"></div>
-                <div><label class="block text-slate-600 mb-1">Instagram Account ID</label><input type="text" name="instagram_account_id" value="{{ $cfg['instagram_account_id'] }}" class="w-full rounded border border-slate-300 px-3 py-1.5"></div>
-                <div><label class="block text-slate-600 mb-1">Facebook Page ID</label><input type="text" name="facebook_page_id" value="{{ $cfg['facebook_page_id'] }}" class="w-full rounded border border-slate-300 px-3 py-1.5"></div>
-                <div><label class="block text-slate-600 mb-1">Meta App ID</label><input type="text" name="meta_app_id" value="{{ $cfg['meta_app_id'] }}" class="w-full rounded border border-slate-300 px-3 py-1.5"></div>
-                <div><label class="block text-slate-600 mb-1">Consent Wording Ver</label><input type="text" name="consent_wording_ver" value="{{ $cfg['consent_wording_ver'] }}" class="w-full rounded border border-slate-300 px-3 py-1.5"></div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div><label for="whatsapp_waba_id" class="block text-slate-600 mb-1">WABA ID</label><input id="whatsapp_waba_id" type="text" name="whatsapp_waba_id" value="{{ old('whatsapp_waba_id', $cfg['whatsapp_waba_id']) }}" class="w-full rounded border border-slate-300 px-3 py-1.5"></div>
+                <div><label for="whatsapp_phone_id" class="block text-slate-600 mb-1">WA Phone Number ID</label><input id="whatsapp_phone_id" type="text" name="whatsapp_phone_id" value="{{ old('whatsapp_phone_id', $cfg['whatsapp_phone_id']) }}" class="w-full rounded border border-slate-300 px-3 py-1.5"></div>
+                <div><label for="instagram_account_id" class="block text-slate-600 mb-1">Instagram Account ID</label><input id="instagram_account_id" type="text" name="instagram_account_id" value="{{ old('instagram_account_id', $cfg['instagram_account_id']) }}" class="w-full rounded border border-slate-300 px-3 py-1.5"></div>
+                <div><label for="facebook_page_id" class="block text-slate-600 mb-1">Facebook Page ID</label><input id="facebook_page_id" type="text" name="facebook_page_id" value="{{ old('facebook_page_id', $cfg['facebook_page_id']) }}" class="w-full rounded border border-slate-300 px-3 py-1.5"></div>
+                <div><label for="meta_app_id" class="block text-slate-600 mb-1">Meta App ID</label><input id="meta_app_id" type="text" name="meta_app_id" value="{{ old('meta_app_id', $cfg['meta_app_id']) }}" class="w-full rounded border border-slate-300 px-3 py-1.5"></div>
+                <div><label for="consent_wording_ver" class="block text-slate-600 mb-1">Consent Wording Ver</label><input id="consent_wording_ver" type="text" name="consent_wording_ver" value="{{ old('consent_wording_ver', $cfg['consent_wording_ver']) }}" class="w-full rounded border border-slate-300 px-3 py-1.5"></div>
             </div>
-            <div><label class="block text-slate-600 mb-1">n8n Base URL (Internal or HTTPS)</label><input type="url" name="n8n_webhook_base_url" value="{{ $cfg['n8n_webhook_base_url'] }}" placeholder="http://127.0.0.1:5678" class="w-full rounded border border-slate-300 px-3 py-1.5"></div>
+            <div><label for="n8n_webhook_base_url" class="block text-slate-600 mb-1">n8n Base URL (Internal or HTTPS)</label><input id="n8n_webhook_base_url" type="url" name="n8n_webhook_base_url" value="{{ old('n8n_webhook_base_url', $cfg['n8n_webhook_base_url']) }}" placeholder="https://n8n.example.com" class="w-full rounded border border-slate-300 px-3 py-1.5"></div>
             <div class="pt-2 space-y-2">
                 <label class="flex items-center gap-2"><input type="checkbox" name="flag_ai_auto_send" value="1" @checked($cfg['flag_ai_auto_send'])> Enable AI Auto-Send (Keep OFF until KB & safety tests pass)</label>
                 <label class="flex items-center gap-2"><input type="checkbox" name="flag_followups_enabled" value="1" @checked($cfg['flag_followups_enabled'])> Enable Automated Follow-up Dispatch</label>
@@ -40,13 +40,13 @@
     </div>
 
     <div class="space-y-6">
-        <div class="bg-white rounded-lg border border-slate-200 p-5">
+        <div class="bg-white rounded-lg border border-slate-200 p-5 overflow-x-auto">
             <h2 class="text-base font-semibold mb-2">n8n & WordPress Bridge Service Tokens</h2>
-            <p class="text-xs text-slate-500 mb-3">Bearer tokens are hashed with SHA-256 and never stored in plaintext.</p>
-            <form method="post" action="{{ route('crm.settings.tokens.store') }}" class="flex gap-2 mb-4 text-sm">
+            <p class="text-xs text-slate-600 mb-3">Bearer tokens are hashed with SHA-256 and never stored in plaintext.</p>
+            <form method="post" action="{{ route('crm.settings.tokens.store') }}" class="flex flex-wrap gap-2 mb-4 text-sm">
                 @csrf
-                <input type="text" name="name" placeholder="Token Name (e.g. VPS n8n Main)" required class="rounded border border-slate-300 px-3 py-1.5 flex-1">
-                <select name="service_type" class="rounded border border-slate-300 px-3 py-1.5">
+                <input type="text" name="name" aria-label="Token name" placeholder="Token Name (e.g. VPS n8n Main)" required class="rounded border border-slate-300 px-3 py-1.5 flex-1 min-w-44">
+                <select name="service_type" aria-label="Service type" class="rounded border border-slate-300 px-3 py-1.5">
                     <option value="n8n">n8n</option>
                     <option value="wordpress_bridge">wordpress_bridge</option>
                     <option value="internal">internal</option>
@@ -60,16 +60,16 @@
                         <tr class="border-b last:border-0">
                             <td class="p-2 font-medium">{{ $t->name }}</td>
                             <td class="p-2">{{ $t->service_type }}</td>
-                            <td class="p-2">{{ \App\Support\DisplayTime::format($t->last_used_at) ?: 'Never' }}</td>
+                            <td class="p-2 whitespace-nowrap">{{ \App\Support\DisplayTime::format($t->last_used_at) ?: 'Never' }}</td>
                             <td class="p-2">{{ $t->is_active ? 'Active' : 'Revoked' }}</td>
                             <td class="p-2 text-right">
                                 @if($t->is_active)
-                                <form method="post" action="{{ route('crm.settings.tokens.revoke', $t->id) }}">@csrf<button type="submit" class="text-red-700 hover:underline cursor-pointer">Revoke</button></form>
+                                <form method="post" action="{{ route('crm.settings.tokens.revoke', $t->id) }}" data-confirm="Revoke token '{{ $t->name }}'? Any integration using it will immediately fail." data-confirm-label="Revoke">@csrf<button type="submit" class="text-red-700 hover:underline cursor-pointer">Revoke</button></form>
                                 @endif
                             </td>
                         </tr>
                     @empty
-                        <tr><td colspan="5" class="p-3 text-slate-500">No service tokens generated yet.</td></tr>
+                        <tr><td colspan="5" class="p-3 text-slate-600">No service tokens generated yet.</td></tr>
                     @endforelse
                 </tbody>
             </table>

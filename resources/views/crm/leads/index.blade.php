@@ -1,10 +1,10 @@
 @extends('layouts.app', ['title' => 'Lead Inbox — CuraNutra CRM'])
 
 @section('content')
-<div class="flex items-center justify-between mb-6">
+<div class="flex flex-wrap items-center justify-between gap-3 mb-6">
     <h1 class="text-2xl font-semibold text-slate-900">Lead Inbox</h1>
     @if(auth()->user()->isSupervisorOrAdmin())
-        <a href="{{ route('crm.leads.export') }}" class="rounded border border-slate-300 bg-white px-3.5 py-1.5 text-sm font-medium hover:bg-slate-50">Export CSV</a>
+        <a href="{{ route('crm.leads.export', request()->only(['status', 'source', 's'])) }}" class="rounded border border-slate-300 bg-white px-3.5 py-1.5 text-sm font-medium hover:bg-slate-50">Export CSV</a>
     @endif
 </div>
 
@@ -13,32 +13,32 @@
     <h2 class="text-sm font-semibold text-slate-700 mb-3">Quick Add Lead</h2>
     <form method="post" action="{{ route('crm.leads.store') }}" class="flex flex-wrap gap-2">
         @csrf
-        <input type="text" name="name" placeholder="Customer Name" class="rounded border border-slate-300 px-3 py-1.5 text-sm">
-        <input type="text" name="phone" placeholder="Phone (+91...)" class="rounded border border-slate-300 px-3 py-1.5 text-sm">
-        <input type="email" name="email" placeholder="Email" class="rounded border border-slate-300 px-3 py-1.5 text-sm">
-        <select name="source_channel" class="rounded border border-slate-300 px-3 py-1.5 text-sm">
+        <input type="text" name="name" value="{{ old('name') }}" aria-label="Customer Name" placeholder="Customer Name" class="rounded border border-slate-300 px-3 py-1.5 text-sm w-full sm:w-auto">
+        <input type="text" name="phone" value="{{ old('phone') }}" aria-label="Phone number" placeholder="Phone (+91...)" class="rounded border border-slate-300 px-3 py-1.5 text-sm w-full sm:w-auto">
+        <input type="email" name="email" value="{{ old('email') }}" aria-label="Email address" placeholder="Email" class="rounded border border-slate-300 px-3 py-1.5 text-sm w-full sm:w-auto">
+        <select name="source_channel" aria-label="Lead channel" class="rounded border border-slate-300 px-3 py-1.5 text-sm w-full sm:w-auto">
             @foreach(\App\Services\LeadService::VALID_SOURCES as $src)
-                <option value="{{ $src }}">{{ $src }}</option>
+                <option value="{{ $src }}" @selected(old('source_channel', 'manual') === $src)>{{ ucwords(str_replace('_', ' ', $src)) }}</option>
             @endforeach
         </select>
-        <input type="text" name="initial_note" placeholder="Initial note" class="rounded border border-slate-300 px-3 py-1.5 text-sm flex-1 min-w-44">
-        <button type="submit" class="rounded bg-emerald-800 hover:bg-emerald-900 text-white px-4 py-1.5 text-sm font-medium cursor-pointer">Add Lead</button>
+        <input type="text" name="initial_note" value="{{ old('initial_note') }}" aria-label="Initial note" placeholder="Initial note" class="rounded border border-slate-300 px-3 py-1.5 text-sm flex-1 min-w-44">
+        <button type="submit" class="rounded bg-emerald-800 hover:bg-emerald-900 text-white px-4 py-1.5 text-sm font-medium cursor-pointer w-full sm:w-auto">Add Lead</button>
     </form>
 </div>
 @endif
 
 <form method="get" action="{{ route('crm.leads.index') }}" class="flex flex-wrap gap-2 mb-4">
-    <input type="search" name="s" value="{{ request('s') }}" placeholder="Search name, phone, email..." class="rounded border border-slate-300 px-3 py-1.5 text-sm w-64">
-    <select name="status" class="rounded border border-slate-300 px-3 py-1.5 text-sm">
+    <input type="search" name="s" value="{{ request('s') }}" aria-label="Search leads" placeholder="Search name, phone, email..." class="rounded border border-slate-300 px-3 py-1.5 text-sm w-full sm:w-64">
+    <select name="status" aria-label="Filter by status" class="rounded border border-slate-300 px-3 py-1.5 text-sm w-full sm:w-auto">
         <option value="">All Statuses</option>
         @foreach(\App\Services\LeadService::VALID_STATUSES as $st)
-            <option value="{{ $st }}" @selected(request('status') === $st)>{{ $st }}</option>
+            <option value="{{ $st }}" @selected(request('status') === $st)>{{ ucwords(str_replace('_', ' ', $st)) }}</option>
         @endforeach
     </select>
-    <select name="source" class="rounded border border-slate-300 px-3 py-1.5 text-sm">
+    <select name="source" aria-label="Filter by channel" class="rounded border border-slate-300 px-3 py-1.5 text-sm w-full sm:w-auto">
         <option value="">All Channels</option>
         @foreach(\App\Services\LeadService::VALID_SOURCES as $src)
-            <option value="{{ $src }}" @selected(request('source') === $src)>{{ $src }}</option>
+            <option value="{{ $src }}" @selected(request('source') === $src)>{{ ucwords(str_replace('_', ' ', $src)) }}</option>
         @endforeach
     </select>
     <button type="submit" class="rounded border border-slate-300 bg-white px-4 py-1.5 text-sm hover:bg-slate-50 cursor-pointer">Filter</button>

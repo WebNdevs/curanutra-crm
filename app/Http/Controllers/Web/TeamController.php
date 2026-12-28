@@ -19,11 +19,17 @@ class TeamController extends Controller
     public function index(): View
     {
         $profiles = AgentProfile::query()->with('user')->orderBy('routing_group')->orderBy('user_id')->get();
-        foreach ($profiles as $profile) {
-            $profile->open_lead_count = Lead::query()
-                ->where('owner_user_id', $profile->user_id)
+        $openCounts = $profiles->isNotEmpty()
+            ? Lead::query()
+                ->whereIn('owner_user_id', $profiles->pluck('user_id'))
                 ->whereNotIn('status', ['converted', 'lost', 'archived'])
-                ->count();
+                ->selectRaw('owner_user_id, COUNT(*) as cnt')
+                ->groupBy('owner_user_id')
+                ->pluck('cnt', 'owner_user_id')
+            : collect();
+
+        foreach ($profiles as $profile) {
+            $profile->open_lead_count = (int) ($openCounts[$profile->user_id] ?? 0);
         }
 
         $users = User::query()->orderBy('name')->get();
@@ -39,8 +45,8 @@ class TeamController extends Controller
             'team_id' => 'required|integer|min:1',
             'routing_group' => 'required|string|max:100',
             'max_open_leads' => 'required|integer|min:1|max:5000',
-            'work_start' => 'nullable|date_format:H:i',
-            'work_end' => 'nullable|date_format:H:i',
+            'work_start' => 'nullable|required_with:work_end|date_format:H:i',
+            'work_end' => 'nullable|required_with:work_start|date_format:H:i',
             'active' => 'nullable|boolean',
             'accepts_new_leads' => 'nullable|boolean',
         ]);
@@ -50,13 +56,17 @@ class TeamController extends Controller
             : null;
 
         $targetUser = User::query()->findOrFail((int) $data['user_id']);
+        if ($targetUser->hasRole('analyst')) {
+            return back()->withInput()->with('error', 'Analyst accounts are read-only and cannot be added to lead routing.');
+        }
+
         if (!$request->user()->hasRole('admin')) {
             if ((int) $data['team_id'] !== (int) $request->user()->team_id || (int) $targetUser->team_id !== (int) $request->user()->team_id || $targetUser->hasRole('admin')) {
                 abort(403, 'Only Admin can manage profiles across teams or for admin accounts.');
             }
         }
 
-        AgentProfile::query()->updateOrCreate(
+        $profile = AgentProfile::query()->updateOrCreate(
             [
                 'user_id' => (int) $data['user_id'],
                 'routing_group' => strtolower(trim($data['routing_group'])),
@@ -72,8 +82,12 @@ class TeamController extends Controller
 
         if ($request->user()->hasRole('admin')) {
             User::query()->whereKey((int) $data['user_id'])->update(['team_id' => (int) $data['team_id']]);
+            AgentProfile::query()->where('user_id', (int) $data['user_id'])->update(['team_id' => (int) $data['team_id']]);
         }
-        AuditService::log('user', $request->user()->id, 'team.profile_saved', 'agent_profile', (int) $data['user_id']);
+        AuditService::log('user', $request->user()->id, 'team.profile_saved', 'agent_profile', $profile->id, [
+            'user_id' => (int) $data['user_id'],
+            'team_id' => (int) $data['team_id'],
+        ]);
 
         return back()->with('success', 'Routing agent saved.');
     }

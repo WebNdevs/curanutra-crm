@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class AiRun extends Model
 {
@@ -29,5 +30,10 @@ class AiRun extends Model
     protected function casts(): array
     {
         return ['created_at' => 'datetime'];
+    }
+
+    public function conversation(): BelongsTo
+    {
+        return $this->belongsTo(Conversation::class, 'conversation_id');
     }
 }

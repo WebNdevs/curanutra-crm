@@ -9,9 +9,28 @@ class WooCommerceService
 {
     public function isConfigured(): bool
     {
-        return !empty(config('services.woocommerce.url'))
-            && !empty(config('services.woocommerce.consumer_key'))
-            && !empty(config('services.woocommerce.consumer_secret'));
+        $url = rtrim((string) config('services.woocommerce.url', ''), '/');
+        if ($url === '' || empty(config('services.woocommerce.consumer_key')) || empty(config('services.woocommerce.consumer_secret'))) {
+            return false;
+        }
+
+        $parsed = parse_url($url);
+        $scheme = strtolower((string) ($parsed['scheme'] ?? ''));
+        $host = trim(strtolower((string) ($parsed['host'] ?? '')), '[]');
+
+        if ($host === '' || !in_array($scheme, ['http', 'https'], true)) {
+            return false;
+        }
+
+        if (app()->isProduction() && $scheme !== 'https') {
+            return false;
+        }
+
+        if (str_starts_with($host, '169.254.') || $host === 'metadata.google.internal') {
+            return false;
+        }
+
+        return true;
     }
 
     /**

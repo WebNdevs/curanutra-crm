@@ -23,15 +23,22 @@ class AssignmentService
                 return ['ok' => false, 'assigned_user_id' => null, 'reason' => 'Lead not found.'];
             }
 
+            if (in_array($lead->status, ['converted', 'lost', 'archived'], true)) {
+                return ['ok' => false, 'assigned_user_id' => $lead->owner_user_id, 'reason' => 'Closed leads cannot be reassigned via Round Robin.'];
+            }
+
             $now = now();
+            $teamId = (int) ($lead->team_id ?: 1);
+            $cursorKey = $teamId > 1 ? substr("{$routingGroup}:t{$teamId}", 0, 100) : substr($routingGroup, 0, 100);
+
             DB::table('cn_rr_cursors')->insertOrIgnore([
-                'routing_group' => $routingGroup,
+                'routing_group' => $cursorKey,
                 'last_user_id' => 0,
                 'updated_at' => $now,
             ]);
 
             $cursor = DB::table('cn_rr_cursors')
-                ->where('routing_group', $routingGroup)
+                ->where('routing_group', $cursorKey)
                 ->lockForUpdate()
                 ->first();
             $lastUserId = $cursor ? (int) $cursor->last_user_id : 0;
@@ -39,24 +46,30 @@ class AssignmentService
             $profiles = AgentProfile::query()
                 ->with('user')
                 ->where('routing_group', $routingGroup)
-                ->where('team_id', $lead->team_id)
+                ->where('team_id', $teamId)
                 ->where('active', true)
                 ->where('accepts_new_leads', true)
                 ->orderBy('user_id')
                 ->get();
 
+            $openCounts = $profiles->isNotEmpty()
+                ? Lead::query()
+                    ->whereIn('owner_user_id', $profiles->pluck('user_id'))
+                    ->whereNotIn('status', ['converted', 'lost', 'archived'])
+                    ->selectRaw('owner_user_id, COUNT(*) as cnt')
+                    ->groupBy('owner_user_id')
+                    ->pluck('cnt', 'owner_user_id')
+                : collect();
+
             $eligible = [];
             foreach ($profiles as $profile) {
-                if (!$profile->user || !$profile->user->is_active) {
+                if (!$profile->user || !$profile->user->is_active || $profile->user->hasRole('analyst')) {
                     continue;
                 }
                 if (!$this->isWithinWorkingHours($profile->working_hours_json)) {
                     continue;
                 }
-                $openCount = Lead::query()
-                    ->where('owner_user_id', $profile->user_id)
-                    ->whereNotIn('status', ['converted', 'lost', 'archived'])
-                    ->count();
+                $openCount = (int) ($openCounts[$profile->user_id] ?? 0);
 
                 if ($openCount < $profile->max_open_leads) {
                     $eligible[] = [
@@ -68,9 +81,10 @@ class AssignmentService
             }
 
             if (empty($eligible)) {
+                $fallbackStatus = in_array($lead->status, ['new', 'assigned', 'unassigned'], true) ? 'unassigned' : $lead->status;
                 $lead->update([
-                    'status' => 'unassigned',
-                    'owner_user_id' => null,
+                    'status' => $fallbackStatus,
+                    'owner_user_id' => in_array($lead->status, ['new', 'assigned', 'unassigned'], true) ? null : $lead->owner_user_id,
                 ]);
                 Assignment::query()->create([
                     'lead_id' => $lead->id,
@@ -78,7 +92,7 @@ class AssignmentService
                     'assignment_type' => 'round_robin',
                     'assigned_by_user_id' => $actorUserId,
                     'reason' => 'no_eligible_agent',
-                    'eligibility_snapshot_json' => json_encode(['routing_group' => $routingGroup, 'team_id' => $lead->team_id]),
+                    'eligibility_snapshot_json' => json_encode(['routing_group' => $routingGroup, 'team_id' => $teamId]),
                     'created_at' => $now,
                 ]);
 
@@ -98,7 +112,7 @@ class AssignmentService
             }
 
             DB::table('cn_rr_cursors')
-                ->where('routing_group', $routingGroup)
+                ->where('routing_group', $cursorKey)
                 ->update(['last_user_id' => $selected, 'updated_at' => $now]);
 
             $nextStatus = in_array($lead->status, ['new', 'unassigned'], true) ? 'assigned' : $lead->status;

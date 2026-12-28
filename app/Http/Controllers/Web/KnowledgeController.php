@@ -10,6 +10,7 @@ use App\Services\WooCommerceService;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\View\View;
 
 class KnowledgeController extends Controller
@@ -63,6 +64,7 @@ class KnowledgeController extends Controller
             return back()->withInput()->with('error', "Knowledge code \"{$kbCode}\" already exists. Please use a unique code.");
         }
 
+        $this->bumpKbCache();
         AuditService::log('user', $request->user()->id, 'kb.created', 'knowledge_item', $item->id);
 
         return back()->with('success', 'Knowledge draft saved.');
@@ -82,6 +84,7 @@ class KnowledgeController extends Controller
         }
         $item->save();
 
+        $this->bumpKbCache();
         AuditService::log('user', $request->user()->id, 'kb.status_changed', 'knowledge_item', $item->id, [
             'status' => $data['status'],
         ]);
@@ -137,6 +140,7 @@ class KnowledgeController extends Controller
             return back()->withInput()->with('error', "Knowledge code \"{$kbCode}\" already exists on another item.");
         }
 
+        $this->bumpKbCache();
         AuditService::log('user', $request->user()->id, 'kb.updated', 'knowledge_item', $item->id, [
             'kb_code' => $kbCode,
             'status' => $data['status'],
@@ -151,6 +155,7 @@ class KnowledgeController extends Controller
         $code = $item->kb_code;
         $item->delete();
 
+        $this->bumpKbCache();
         AuditService::log('user', $request->user()->id, 'kb.deleted', 'knowledge_item', $id, [
             'kb_code' => $code,
         ]);
@@ -171,6 +176,7 @@ class KnowledgeController extends Controller
 
         if ($action === 'delete') {
             $deleted = KnowledgeItem::query()->whereIn('id', $ids)->delete();
+            $this->bumpKbCache();
             AuditService::log('user', $request->user()->id, 'kb.bulk_deleted', 'knowledge_item', null, [
                 'count' => $deleted,
                 'ids' => $ids,
@@ -186,6 +192,7 @@ class KnowledgeController extends Controller
         }
 
         $updated = KnowledgeItem::query()->whereIn('id', $ids)->update($payload);
+        $this->bumpKbCache();
         AuditService::log('user', $request->user()->id, 'kb.bulk_status_changed', 'knowledge_item', null, [
             'status' => $action,
             'count' => $updated,
@@ -193,6 +200,11 @@ class KnowledgeController extends Controller
         ]);
 
         return redirect()->route('crm.knowledge.index')->with('success', "{$updated} knowledge item(s) updated to {$action}.");
+    }
+
+    private function bumpKbCache(): void
+    {
+        Cache::put('cn_kb_cache_ver', ((int) Cache::get('cn_kb_cache_ver', 1)) + 1, 86400);
     }
 
     public function storeProduct(Request $request): RedirectResponse
