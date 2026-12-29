@@ -80,8 +80,20 @@ class SettingsController extends Controller
             }],
         ]);
 
+        $maskedKeys = [
+            'whatsapp_waba_id',
+            'whatsapp_phone_id',
+            'instagram_account_id',
+            'facebook_page_id',
+            'meta_app_id',
+        ];
+
         foreach ($data as $k => $v) {
-            Setting::setVal($k, $v ?? '');
+            $strVal = (string) ($v ?? '');
+            if (in_array($k, $maskedKeys, true) && str_starts_with(trim($strVal), '•')) {
+                continue;
+            }
+            Setting::setVal($k, $strVal);
         }
         Setting::setVal('flag_ai_auto_send', $request->boolean('flag_ai_auto_send'));
         Setting::setVal('flag_followups_enabled', $request->boolean('flag_followups_enabled'));

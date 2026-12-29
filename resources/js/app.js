@@ -196,4 +196,65 @@ document.addEventListener('DOMContentLoaded', () => {
             });
         });
     });
+
+    // Masked channel identifier fields with Show / Hide eye toggle (preserves last 4 digits)
+    const maskLast4 = (value) => {
+        const trimmed = String(value ?? '').trim();
+        if (!trimmed) return '';
+        if (trimmed.length <= 4) return '•'.repeat(trimmed.length);
+        const maskLen = Math.min(10, Math.max(4, trimmed.length - 4));
+        return '•'.repeat(maskLen) + trimmed.slice(-4);
+    };
+
+    document.querySelectorAll('[data-masked-field]').forEach((wrapper) => {
+        const hiddenInput = wrapper.querySelector('[data-masked-hidden]');
+        const displayInput = wrapper.querySelector('[data-masked-display]');
+        const toggleBtn = wrapper.querySelector('[data-masked-toggle]');
+        const eyeOpen = wrapper.querySelector('[data-eye-open]');
+        const eyeClosed = wrapper.querySelector('[data-eye-closed]');
+        const label = wrapper.getAttribute('data-field-label') || 'Identifier';
+
+        if (!hiddenInput || !displayInput || !toggleBtn) return;
+
+        const syncUi = (revealed) => {
+            displayInput.dataset.maskedState = revealed ? 'revealed' : 'masked';
+            displayInput.readOnly = !revealed;
+            displayInput.classList.toggle('bg-slate-50', !revealed);
+            displayInput.classList.toggle('text-slate-700', !revealed);
+            displayInput.classList.toggle('bg-white', revealed);
+            displayInput.classList.toggle('text-slate-900', revealed);
+
+            if (eyeOpen) eyeOpen.classList.toggle('hidden', revealed);
+            if (eyeClosed) eyeClosed.classList.toggle('hidden', !revealed);
+
+            const actionLabel = (revealed ? 'Hide ' : 'Show ') + label;
+            toggleBtn.setAttribute('aria-label', actionLabel);
+            toggleBtn.setAttribute('title', actionLabel);
+            toggleBtn.setAttribute('aria-pressed', revealed ? 'true' : 'false');
+        };
+
+        displayInput.addEventListener('input', () => {
+            if (displayInput.dataset.maskedState === 'revealed') {
+                hiddenInput.value = displayInput.value;
+            }
+        });
+
+        toggleBtn.addEventListener('click', () => {
+            const currentlyRevealed = displayInput.dataset.maskedState === 'revealed';
+            if (currentlyRevealed) {
+                hiddenInput.value = displayInput.value;
+                if (hiddenInput.value.trim() !== '') {
+                    displayInput.value = maskLast4(hiddenInput.value);
+                    syncUi(false);
+                } else {
+                    displayInput.value = '';
+                    syncUi(true);
+                }
+            } else {
+                displayInput.value = hiddenInput.value;
+                syncUi(true);
+                displayInput.focus();
+            }
+        });
+    });
 });

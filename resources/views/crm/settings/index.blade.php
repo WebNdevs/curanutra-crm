@@ -22,12 +22,56 @@
                     <option value="bsp" @selected($cfg['whatsapp_mode'] === 'bsp')>Approved BSP</option>
                 </select>
             </div>
+            @php
+                $maskedChannelFields = [
+                    'whatsapp_waba_id' => 'WABA ID',
+                    'whatsapp_phone_id' => 'WA Phone Number ID',
+                    'instagram_account_id' => 'Instagram Account ID',
+                    'facebook_page_id' => 'Facebook Page ID',
+                    'meta_app_id' => 'Meta App ID',
+                ];
+            @endphp
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div><label for="whatsapp_waba_id" class="block text-slate-600 mb-1">WABA ID</label><input id="whatsapp_waba_id" type="text" name="whatsapp_waba_id" value="{{ old('whatsapp_waba_id', $cfg['whatsapp_waba_id']) }}" class="w-full rounded border border-slate-300 px-3 py-1.5"></div>
-                <div><label for="whatsapp_phone_id" class="block text-slate-600 mb-1">WA Phone Number ID</label><input id="whatsapp_phone_id" type="text" name="whatsapp_phone_id" value="{{ old('whatsapp_phone_id', $cfg['whatsapp_phone_id']) }}" class="w-full rounded border border-slate-300 px-3 py-1.5"></div>
-                <div><label for="instagram_account_id" class="block text-slate-600 mb-1">Instagram Account ID</label><input id="instagram_account_id" type="text" name="instagram_account_id" value="{{ old('instagram_account_id', $cfg['instagram_account_id']) }}" class="w-full rounded border border-slate-300 px-3 py-1.5"></div>
-                <div><label for="facebook_page_id" class="block text-slate-600 mb-1">Facebook Page ID</label><input id="facebook_page_id" type="text" name="facebook_page_id" value="{{ old('facebook_page_id', $cfg['facebook_page_id']) }}" class="w-full rounded border border-slate-300 px-3 py-1.5"></div>
-                <div><label for="meta_app_id" class="block text-slate-600 mb-1">Meta App ID</label><input id="meta_app_id" type="text" name="meta_app_id" value="{{ old('meta_app_id', $cfg['meta_app_id']) }}" class="w-full rounded border border-slate-300 px-3 py-1.5"></div>
+                @foreach($maskedChannelFields as $fieldKey => $fieldLabel)
+                    @php
+                        $rawVal = (string) old($fieldKey, $cfg[$fieldKey]);
+                        $isMasked = trim($rawVal) !== '';
+                        $displayVal = $isMasked ? \App\Support\MaskValue::last4($rawVal) : '';
+                    @endphp
+                    <div>
+                        <label for="{{ $fieldKey }}" class="block text-slate-600 mb-1">{{ $fieldLabel }}</label>
+                        <div class="relative flex items-center" data-masked-field data-field-label="{{ $fieldLabel }}">
+                            <input type="hidden" name="{{ $fieldKey }}" value="{{ $rawVal }}" data-masked-hidden>
+                            <input
+                                id="{{ $fieldKey }}"
+                                type="text"
+                                value="{{ $displayVal }}"
+                                data-masked-display
+                                data-masked-state="{{ $isMasked ? 'masked' : 'revealed' }}"
+                                autocomplete="off"
+                                spellcheck="false"
+                                @if($isMasked) readonly @endif
+                                class="w-full rounded border border-slate-300 pl-3 pr-9 py-1.5 font-mono text-xs {{ $isMasked ? 'bg-slate-50 text-slate-700' : 'bg-white text-slate-900' }}"
+                            >
+                            <button
+                                type="button"
+                                data-masked-toggle
+                                aria-label="{{ $isMasked ? 'Show ' . $fieldLabel : 'Hide ' . $fieldLabel }}"
+                                aria-pressed="{{ $isMasked ? 'false' : 'true' }}"
+                                title="{{ $isMasked ? 'Show ' . $fieldLabel : 'Hide ' . $fieldLabel }}"
+                                class="absolute right-1.5 inline-flex items-center justify-center rounded p-1 text-slate-500 hover:text-slate-800 hover:bg-slate-100 cursor-pointer"
+                            >
+                                <svg data-eye-open class="h-4 w-4 {{ $isMasked ? '' : 'hidden' }}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                                    <circle cx="12" cy="12" r="3" />
+                                </svg>
+                                <svg data-eye-closed class="h-4 w-4 {{ $isMasked ? 'hidden' : '' }}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 012.563-4.306m3.1-1.928A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a9.97 9.97 0 01-4.132 5.411M3 3l18 18" />
+                                </svg>
+                            </button>
+                        </div>
+                    </div>
+                @endforeach
                 <div><label for="consent_wording_ver" class="block text-slate-600 mb-1">Consent Wording Ver</label><input id="consent_wording_ver" type="text" name="consent_wording_ver" value="{{ old('consent_wording_ver', $cfg['consent_wording_ver']) }}" class="w-full rounded border border-slate-300 px-3 py-1.5"></div>
             </div>
             <div><label for="n8n_webhook_base_url" class="block text-slate-600 mb-1">n8n Base URL (Internal or HTTPS)</label><input id="n8n_webhook_base_url" type="url" name="n8n_webhook_base_url" value="{{ old('n8n_webhook_base_url', $cfg['n8n_webhook_base_url']) }}" placeholder="https://n8n.example.com" class="w-full rounded border border-slate-300 px-3 py-1.5"></div>
