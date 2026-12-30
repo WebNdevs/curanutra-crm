@@ -109,67 +109,67 @@
 </div>
 @endif
 
-<div class="bg-white rounded-lg border border-slate-200 overflow-x-auto">
-    <div class="px-5 py-3 border-b flex flex-wrap items-center justify-between gap-3">
-        <div class="font-semibold text-sm">Knowledge Corpus ({{ $items->count() }})</div>
-        <form id="kbBulkForm" method="post" action="{{ route('crm.knowledge.bulk') }}" class="flex flex-wrap items-center gap-2 text-xs">
-            @csrf
-            <span id="kbSelectedCount" class="text-slate-500">0 selected</span>
-            <select name="bulk_action" required class="rounded border border-slate-300 px-2.5 py-1.5 bg-white">
-                <option value="published">Set Published</option>
-                <option value="draft">Set Draft</option>
-                <option value="review">Set Review</option>
-                <option value="retired">Set Retired</option>
-                <option value="delete">Delete Selected</option>
-            </select>
-            <button type="submit" class="rounded bg-emerald-800 hover:bg-emerald-900 text-white px-3 py-1.5 font-medium cursor-pointer">Apply Selected</button>
-        </form>
-    </div>
-    <table class="w-full text-sm">
-        <thead class="bg-slate-50 border-b text-left text-slate-600">
-            <tr>
-                <th class="p-3 w-10"><input type="checkbox" id="kbSelectAll" title="Select all" class="rounded border-slate-300 cursor-pointer"></th>
-                <th class="p-3">Code</th>
-                <th class="p-3">Lang / Cat</th>
-                <th class="p-3">Q & Approved Answer</th>
-                <th class="p-3">Status</th>
-                <th class="p-3">Workflow & Actions</th>
-            </tr>
-        </thead>
-        <tbody>
-            @forelse($items as $item)
-                <tr class="border-b last:border-0 {{ !empty($editingItem) && $editingItem->id === $item->id ? 'bg-emerald-50' : '' }}">
-                    <td class="p-3 align-top">
-                        <input type="checkbox" name="ids[]" value="{{ $item->id }}" form="kbBulkForm" class="kb-row-checkbox rounded border-slate-300 cursor-pointer">
-                    </td>
-                    <td class="p-3 font-mono text-xs align-top">{{ $item->kb_code }}<br>v{{ $item->version }}</td>
-                    <td class="p-3 align-top whitespace-nowrap">{{ $item->language }} · {{ $item->category }}</td>
-                    <td class="p-3 align-top"><div class="font-medium">{{ $item->question }}</div><div class="text-slate-600 text-xs mt-1">{{ $item->approved_answer }}</div></td>
-                    <td class="p-3 align-top"><span class="px-2 py-0.5 rounded text-xs font-semibold uppercase {{ $item->status === 'published' ? 'bg-emerald-100 text-emerald-900' : 'bg-slate-100 text-slate-700' }}">{{ $item->status }}</span></td>
-                    <td class="p-3 align-top">
-                        <div class="flex flex-wrap items-center gap-1.5">
-                            <form method="post" action="{{ route('crm.knowledge.status', $item->id) }}" class="flex gap-1.5">
-                                @csrf
-                                <select name="status" class="rounded border border-slate-300 px-2 py-1 text-xs">
-                                    @foreach(['draft','review','published','retired'] as $st)
-                                        <option value="{{ $st }}" @selected($item->status === $st)>{{ $st }}</option>
-                                    @endforeach
-                                </select>
-                                <button type="submit" class="rounded border border-slate-300 px-2.5 py-1 text-xs hover:bg-slate-50 cursor-pointer">Apply</button>
-                            </form>
-                            <a href="{{ route('crm.knowledge.index', ['edit_id' => $item->id]) }}" class="rounded border border-slate-300 bg-white px-2.5 py-1 text-xs hover:bg-slate-50">Edit</a>
-                            <form method="post" action="{{ route('crm.knowledge.destroy', $item->id) }}" data-confirm="Delete {{ $item->kb_code }}?">
-                                @csrf
-                                @method('DELETE')
-                                <button type="submit" class="rounded border border-red-300 bg-white text-red-700 px-2.5 py-1 text-xs hover:bg-red-50 cursor-pointer">Delete</button>
-                            </form>
-                        </div>
-                    </td>
+    <div class="bg-white rounded-xl border border-emerald-200 overflow-hidden">
+        <div class="px-5 py-3 border-b border-emerald-100 bg-[#F7FCEE] flex flex-wrap items-center justify-between gap-3">
+            <div class="font-semibold text-sm text-emerald-950">Knowledge Corpus ({{ $items->count() }})</div>
+            <form id="kbBulkForm" method="post" action="{{ route('crm.knowledge.bulk') }}" class="flex flex-wrap items-center gap-2 text-xs">
+                @csrf
+                <span id="kbSelectedCount" class="text-slate-500">0 selected</span>
+                <select name="bulk_action" required class="rounded border border-slate-300 px-2.5 py-1.5 bg-white">
+                    <option value="published">Set Published</option>
+                    <option value="draft">Set Draft</option>
+                    <option value="review">Set Review</option>
+                    <option value="retired">Set Retired</option>
+                    <option value="delete">Delete Selected</option>
+                </select>
+                <button type="submit" class="rounded bg-emerald-800 hover:bg-emerald-900 text-white px-3 py-1.5 font-medium cursor-pointer">Apply Selected</button>
+            </form>
+        </div>
+        <table class="w-full text-sm responsive-stack-table">
+            <thead class="border-b text-left">
+                <tr>
+                    <th class="p-3 w-10"><input type="checkbox" id="kbSelectAll" title="Select all" class="rounded border-slate-300 cursor-pointer"></th>
+                    <th class="p-3">Code</th>
+                    <th class="p-3">Lang / Cat</th>
+                    <th class="p-3">Q & Approved Answer</th>
+                    <th class="p-3">Status</th>
+                    <th class="p-3">Workflow & Actions</th>
                 </tr>
-            @empty
-                <tr><td colspan="6" class="p-5 text-center text-slate-500">No knowledge items yet.</td></tr>
-            @endforelse
-        </tbody>
-    </table>
-</div>
+            </thead>
+            <tbody>
+                @forelse($items as $item)
+                    <tr class="border-b last:border-0 {{ !empty($editingItem) && $editingItem->id === $item->id ? 'bg-emerald-50' : '' }}">
+                        <td class="p-3 align-top" data-label="Select">
+                            <input type="checkbox" name="ids[]" value="{{ $item->id }}" form="kbBulkForm" class="kb-row-checkbox rounded border-slate-300 cursor-pointer">
+                        </td>
+                        <td class="p-3 font-mono text-xs align-top" data-label="Code">{{ $item->kb_code }}<br>v{{ $item->version }}</td>
+                        <td class="p-3 align-top whitespace-nowrap" data-label="Language / Category">{{ $item->language }} · {{ $item->category }}</td>
+                        <td class="p-3 align-top" data-label="Question & Answer" data-stack="true"><div class="font-medium">{{ $item->question }}</div><div class="text-slate-600 text-xs mt-1">{{ $item->approved_answer }}</div></td>
+                        <td class="p-3 align-top" data-label="Status"><span class="px-2 py-0.5 rounded text-xs font-semibold uppercase {{ $item->status === 'published' ? 'bg-emerald-100 text-emerald-900' : 'bg-slate-100 text-slate-700' }}">{{ $item->status }}</span></td>
+                        <td class="p-3 align-top" data-label="Actions">
+                            <div class="flex flex-wrap items-center gap-1.5">
+                                <form method="post" action="{{ route('crm.knowledge.status', $item->id) }}" class="flex flex-wrap gap-1.5">
+                                    @csrf
+                                    <select name="status" class="rounded border border-slate-300 px-2 py-1 text-xs">
+                                        @foreach(['draft','review','published','retired'] as $st)
+                                            <option value="{{ $st }}" @selected($item->status === $st)>{{ $st }}</option>
+                                        @endforeach
+                                    </select>
+                                    <button type="submit" class="rounded border border-slate-300 bg-white px-2.5 py-1 text-xs hover:bg-slate-50 cursor-pointer">Apply</button>
+                                </form>
+                                <a href="{{ route('crm.knowledge.index', ['edit_id' => $item->id]) }}" class="rounded border border-slate-300 bg-white px-2.5 py-1 text-xs hover:bg-slate-50">Edit</a>
+                                <form method="post" action="{{ route('crm.knowledge.destroy', $item->id) }}" data-confirm="Delete {{ $item->kb_code }}?">
+                                    @csrf
+                                    @method('DELETE')
+                                    <button type="submit" class="rounded border border-red-300 bg-white text-red-700 px-2.5 py-1 text-xs hover:bg-red-50 cursor-pointer">Delete</button>
+                                </form>
+                            </div>
+                        </td>
+                    </tr>
+                @empty
+                    <tr><td colspan="6" class="p-5 text-center text-slate-500">No knowledge items yet.</td></tr>
+                @endforelse
+            </tbody>
+        </table>
+    </div>
 @endsection

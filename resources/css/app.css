@@ -6,6 +6,170 @@
 @theme {
     --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
         'Segoe UI Symbol', 'Noto Color Emoji';
+
+    /* Light Pistachio Fresh Green Palette (#1B3B1A -> #F3FBE6) */
+    --color-emerald-50: #F3FBE6;
+    --color-emerald-100: #E2F4C8;
+    --color-emerald-200: #C7E9A5;
+    --color-emerald-300: #A7DC7E;
+    --color-emerald-400: #8FCF6A;
+    --color-emerald-500: #5B8F43;
+    --color-emerald-600: #4A7835;
+    --color-emerald-700: #3A6A33;
+    --color-emerald-800: #2E5D2C;
+    --color-emerald-900: #244C22;
+    --color-emerald-950: #1B3B1A;
+}
+
+@layer base {
+    body {
+        background-color: #F3FBE6;
+        background-image:
+            radial-gradient(at 88% 8%, rgba(143, 207, 106, 0.22) 0px, transparent 48%),
+            radial-gradient(at 18% 92%, rgba(199, 233, 165, 0.28) 0px, transparent 45%);
+        background-attachment: fixed;
+    }
+
+    h1 {
+        color: #1B3B1A;
+        letter-spacing: -0.02em;
+    }
+
+    h2 {
+        color: #1B3B1A;
+    }
+
+    input[type="text"],
+    input[type="email"],
+    input[type="password"],
+    input[type="number"],
+    input[type="url"],
+    input[type="search"],
+    input[type="time"],
+    select,
+    textarea {
+        background-color: #FAFDF6;
+        border-color: #CBE0B4;
+        border-radius: 0.5rem;
+        padding-top: 0.45rem;
+        padding-bottom: 0.45rem;
+        transition: border-color 150ms ease, box-shadow 150ms ease, background-color 150ms ease;
+    }
+
+    input[type="text"]:focus,
+    input[type="email"]:focus,
+    input[type="password"]:focus,
+    input[type="number"]:focus,
+    input[type="url"]:focus,
+    input[type="search"]:focus,
+    input[type="time"]:focus,
+    select:focus,
+    textarea:focus {
+        background-color: #FFFFFF;
+        border-color: #5B8F43;
+        box-shadow: 0 0 0 3px rgba(91, 143, 67, 0.16);
+        outline: none;
+    }
+
+    table thead {
+        background-color: #F4FAE9;
+    }
+
+    table thead th {
+        color: #2E5D2C;
+        font-size: 0.72rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        padding: 0.78rem 0.9rem;
+    }
+
+    table thead tr {
+        border-bottom: 2px solid #C7E9A5;
+    }
+
+    table tbody tr {
+        border-color: #EAF5DA;
+        transition: background-color 120ms ease;
+    }
+
+    table tbody td {
+        padding: 0.78rem 0.9rem;
+    }
+
+    table tbody tr:hover {
+        background-color: rgba(243, 251, 230, 0.85);
+    }
+}
+
+/* Global cohesive surface elevation across all CRM white cards */
+main .bg-white.rounded-lg,
+main .bg-white.rounded-xl {
+    border-color: rgba(199, 233, 165, 0.9);
+    box-shadow:
+        0 1px 2px rgba(27, 59, 26, 0.04),
+        0 8px 20px -10px rgba(27, 59, 26, 0.10);
+}
+
+main button.bg-emerald-800,
+main a.bg-emerald-800 {
+    box-shadow: 0 1px 2px rgba(27, 59, 26, 0.18);
+    transition: background-color 150ms ease, transform 120ms ease, box-shadow 150ms ease;
+}
+
+main button.bg-emerald-800:hover,
+main a.bg-emerald-800:hover {
+    box-shadow: 0 4px 12px -2px rgba(46, 93, 44, 0.30);
+}
+
+/* Sleek themed scrollbars so Windows/Linux never renders chunky white tracks inside dark or light panels */
+#crmSidebar nav {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(143, 207, 106, 0.35) transparent;
+}
+
+#crmSidebar nav::-webkit-scrollbar {
+    width: 5px;
+}
+
+#crmSidebar nav::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+#crmSidebar nav::-webkit-scrollbar-thumb {
+    background-color: rgba(143, 207, 106, 0.35);
+    border-radius: 9999px;
+}
+
+#crmSidebar nav::-webkit-scrollbar-thumb:hover {
+    background-color: rgba(143, 207, 106, 0.6);
+}
+
+#crmMessageThread,
+main .overflow-x-auto,
+main .overflow-y-auto {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(91, 143, 67, 0.38) transparent;
+}
+
+#crmMessageThread::-webkit-scrollbar,
+main .overflow-x-auto::-webkit-scrollbar,
+main .overflow-y-auto::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+}
+
+#crmMessageThread::-webkit-scrollbar-track,
+main .overflow-x-auto::-webkit-scrollbar-track,
+main .overflow-y-auto::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+#crmMessageThread::-webkit-scrollbar-thumb,
+main .overflow-x-auto::-webkit-scrollbar-thumb,
+main .overflow-y-auto::-webkit-scrollbar-thumb {
+    background-color: rgba(91, 143, 67, 0.35);
+    border-radius: 9999px;
 }
 
 a:focus-visible,
@@ -13,6 +177,78 @@ button:focus-visible,
 input:focus-visible,
 select:focus-visible,
 textarea:focus-visible {
-    outline: 2px solid #047857;
+    outline: 2px solid #5B8F43;
     outline-offset: 2px;
+}
+
+/* Mobile & Tablet compact key-value card layout for wide CRM tables (< 1024px) */
+@media (max-width: 1023px) {
+    table.responsive-stack-table thead {
+        display: none;
+    }
+
+    table.responsive-stack-table,
+    table.responsive-stack-table tbody {
+        display: block;
+        width: 100%;
+    }
+
+    table.responsive-stack-table tbody tr {
+        display: block;
+        width: 100%;
+        padding: 0.6rem 0.85rem;
+        border-bottom: 2px solid #E2F4C8;
+    }
+
+    table.responsive-stack-table tbody tr:last-child {
+        border-bottom: 0;
+    }
+
+    table.responsive-stack-table tbody td {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 0.25rem 0.75rem;
+        width: 100%;
+        padding: 0.18rem 0;
+        font-size: 0.78rem;
+        text-align: right;
+        white-space: normal !important;
+        max-width: 100% !important;
+        overflow-wrap: anywhere;
+    }
+
+    table.responsive-stack-table tbody td[data-label]::before {
+        content: attr(data-label);
+        flex-shrink: 0;
+        font-size: 0.65rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        color: #2E5D2C;
+        padding-top: 0.12rem;
+    }
+
+    table.responsive-stack-table tbody td[data-stack="true"] {
+        display: block;
+        text-align: left;
+    }
+
+    table.responsive-stack-table tbody td[data-stack="true"]::before {
+        display: block;
+        margin-bottom: 0.15rem;
+    }
+
+    table.responsive-stack-table tbody td:last-child:not([data-label]),
+    table.responsive-stack-table tbody td[data-label="Actions"] {
+        justify-content: flex-end;
+        padding-top: 0.45rem;
+        margin-top: 0.2rem;
+        border-top: 1px dashed #DDF0C5;
+    }
+
+    table.responsive-stack-table tbody td[data-label="Actions"]::before {
+        margin-right: auto;
+    }
 }

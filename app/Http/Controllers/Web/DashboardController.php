@@ -53,6 +53,37 @@ class DashboardController extends Controller
             ? OperationsScopeService::applyWebhookScope(WebhookEvent::query(), $user)->whereIn('status', ['retry', 'dead_letter'])->count()
             : 0;
 
+        $tz = (string) config('app.display_timezone', 'Asia/Kolkata');
+        $todayIst = now($tz)->startOfDay();
+        $daysMap = [];
+        for ($i = 6; $i >= 0; $i--) {
+            $d = $todayIst->copy()->subDays($i);
+            $daysMap[$d->format('Y-m-d')] = [
+                'date' => $d->format('Y-m-d'),
+                'label' => $d->format('d M'),
+                'count' => 0,
+            ];
+        }
+
+        $windowStartUtc = $todayIst->copy()->subDays(6)->setTimezone('UTC');
+        $recentCreated = (clone $baseQuery)
+            ->where('created_at', '>=', $windowStartUtc)
+            ->get(['created_at']);
+
+        foreach ($recentCreated as $row) {
+            if ($row->created_at) {
+                $key = $row->created_at->copy()->setTimezone($tz)->format('Y-m-d');
+                if (isset($daysMap[$key])) {
+                    $daysMap[$key]['count']++;
+                }
+            }
+        }
+
+        $dailyTrend = array_values($daysMap);
+        $conversionRate = $totalLeads > 0
+            ? round((((int) ($byStatus['converted'] ?? 0)) / $totalLeads) * 100, 1)
+            : 0.0;
+
         return view('crm.overview', compact(
             'totalLeads',
             'unassigned',
@@ -61,7 +92,9 @@ class DashboardController extends Controller
             'followupsDue',
             'outboxPending',
             'webhookFailed',
-            'showOpsMetrics'
+            'showOpsMetrics',
+            'dailyTrend',
+            'conversionRate'
         ));
     }
 }

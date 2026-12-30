@@ -31,25 +31,25 @@
     </form>
 </div>
 
-<div class="bg-white rounded-lg border border-slate-200 overflow-x-auto mb-6">
-    <div class="px-5 py-3 border-b font-semibold text-sm">Configured Rules</div>
-    <table class="w-full text-sm">
-        <thead class="bg-slate-50 border-b text-left text-slate-600">
+<div class="bg-white rounded-xl border border-emerald-200 overflow-hidden mb-6">
+    <div class="px-5 py-3 border-b border-emerald-100 bg-[#F7FCEE] font-semibold text-sm text-emerald-950">Configured Rules</div>
+    <table class="w-full text-sm responsive-stack-table">
+        <thead class="border-b text-left">
             <tr><th class="p-3">ID / Ver</th><th class="p-3">Name</th><th class="p-3">Trigger</th><th class="p-3">Delay</th><th class="p-3">Channel / Mode</th><th class="p-3">Status</th><th class="p-3"></th></tr>
         </thead>
         <tbody>
             @forelse($rules as $r)
                 <tr class="border-b last:border-0">
-                    <td class="p-3">#{{ $r->id }} (v{{ $r->rule_version }})</td>
-                    <td class="p-3 font-medium">{{ $r->name }}</td>
-                    <td class="p-3 font-mono text-xs">{{ $r->trigger_type }}</td>
-                    <td class="p-3">{{ round($r->delay_seconds / 60) }} min</td>
-                    <td class="p-3">{{ $r->channel }} / {{ $r->content_mode }}</td>
-                    <td class="p-3"><span class="px-2 py-0.5 rounded text-xs font-semibold {{ $r->enabled ? 'bg-emerald-100 text-emerald-900' : 'bg-slate-200 text-slate-700' }}">{{ $r->enabled ? 'Enabled' : 'Disabled' }}</span></td>
+                    <td class="p-3" data-label="Rule ID">#{{ $r->id }} (v{{ $r->rule_version }})</td>
+                    <td class="p-3 font-medium" data-label="Name">{{ $r->name }}</td>
+                    <td class="p-3 font-mono text-xs" data-label="Trigger">{{ $r->trigger_type }}</td>
+                    <td class="p-3" data-label="Delay">{{ round($r->delay_seconds / 60) }} min</td>
+                    <td class="p-3" data-label="Channel / Mode">{{ $r->channel }} / {{ $r->content_mode }}</td>
+                    <td class="p-3" data-label="Status"><span class="px-2 py-0.5 rounded text-xs font-semibold {{ $r->enabled ? 'bg-emerald-100 text-emerald-900' : 'bg-slate-200 text-slate-700' }}">{{ $r->enabled ? 'Enabled' : 'Disabled' }}</span></td>
                     <td class="p-3 text-right">
                         <form method="post" action="{{ route('crm.rules.toggle', $r->id) }}">
                             @csrf
-                            <button type="submit" class="rounded border border-slate-300 px-2.5 py-1 text-xs hover:bg-slate-50 cursor-pointer">{{ $r->enabled ? 'Disable' : 'Enable' }}</button>
+                            <button type="submit" class="rounded-lg border border-slate-300 bg-white px-3 py-1 text-xs font-medium hover:bg-slate-50 cursor-pointer">{{ $r->enabled ? 'Disable' : 'Enable' }}</button>
                         </form>
                     </td>
                 </tr>
@@ -60,15 +60,15 @@
     </table>
 </div>
 
-<div class="bg-white rounded-lg border border-slate-200 overflow-x-auto">
-    <div class="px-5 py-3 border-b font-semibold text-sm">Scheduled & Recent Jobs</div>
-    <table class="w-full text-sm">
-        <thead class="bg-slate-50 border-b text-left text-slate-600">
+<div class="bg-white rounded-xl border border-emerald-200 overflow-hidden">
+    <div class="px-5 py-3 border-b border-emerald-100 bg-[#F7FCEE] font-semibold text-sm text-emerald-950">Scheduled & Recent Jobs</div>
+    <table class="w-full text-sm responsive-stack-table">
+        <thead class="border-b text-left">
             <tr><th class="p-3">Job</th><th class="p-3">Rule</th><th class="p-3">Lead</th><th class="p-3">Status</th><th class="p-3">Due At (IST)</th></tr>
         </thead>
         <tbody>
             @forelse($jobs as $j)
-                <tr class="border-b last:border-0"><td class="p-3">#{{ $j->id }}</td><td class="p-3">#{{ $j->rule_id }}</td><td class="p-3">#{{ $j->lead_id }}</td><td class="p-3">{{ $j->status }}</td><td class="p-3">{{ \App\Support\DisplayTime::format($j->due_at) }}</td></tr>
+                <tr class="border-b last:border-0"><td class="p-3" data-label="Job">#{{ $j->id }}</td><td class="p-3" data-label="Rule">#{{ $j->rule_id }}</td><td class="p-3" data-label="Lead">#{{ $j->lead_id }}</td><td class="p-3" data-label="Status">{{ $j->status }}</td><td class="p-3" data-label="Due At (IST)">{{ \App\Support\DisplayTime::format($j->due_at) }}</td></tr>
             @empty
                 <tr><td colspan="5" class="p-5 text-center text-slate-500">No follow-up jobs queued.</td></tr>
             @endforelse

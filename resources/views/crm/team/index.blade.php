@@ -107,7 +107,7 @@
         </form>
     </div>
     <div class="overflow-x-auto">
-        <table class="w-full text-sm">
+        <table class="w-full text-sm responsive-stack-table">
             <thead class="bg-slate-50 border-b text-left text-slate-600">
                 <tr>
                     <th class="p-3">Staff Member</th>
@@ -130,7 +130,7 @@
                         $isOnlineNow = $member->is_active && $lastActiveAt && $lastActiveAt->gte(now()->subMinutes(5));
                     @endphp
                     <tr class="border-b last:border-0 {{ !$member->is_active ? 'bg-slate-50/70 text-slate-500' : '' }}">
-                        <td class="p-3">
+                        <td class="p-3" data-label="Staff Member">
                             <div class="font-medium text-slate-900">
                                 {{ $member->name }}
                                 @if($isSelf)
@@ -139,13 +139,13 @@
                             </div>
                             <div class="text-xs text-slate-500">{{ $member->email }}</div>
                         </td>
-                        <td class="p-3">
+                        <td class="p-3" data-label="Role">
                             <span class="inline-block px-2 py-0.5 rounded text-xs font-semibold {{ $member->role === 'admin' ? 'bg-purple-100 text-purple-900' : ($member->role === 'supervisor' ? 'bg-blue-100 text-blue-900' : ($member->role === 'analyst' ? 'bg-slate-200 text-slate-800' : 'bg-emerald-100 text-emerald-900')) }}">
                                 {{ $member->role === 'admin' ? 'Super Admin' : ucfirst($member->role) }}
                             </span>
                         </td>
-                        <td class="p-3 whitespace-nowrap">Team {{ $member->team_id }}</td>
-                        <td class="p-3 text-xs whitespace-nowrap">
+                        <td class="p-3 whitespace-nowrap" data-label="Team">Team {{ $member->team_id }}</td>
+                        <td class="p-3 text-xs whitespace-nowrap" data-label="Activity (IST)">
                             <div class="flex items-center gap-1.5">
                                 @if($isOnlineNow)
                                     <span class="inline-block h-2 w-2 rounded-full bg-emerald-500" title="Active in last 5 minutes"></span>
@@ -156,7 +156,7 @@
                             </div>
                             <div class="text-slate-500 mt-0.5">Login: {{ \App\Support\DisplayTime::format($lastLoginAt) ?: 'Never' }}</div>
                         </td>
-                        <td class="p-3 text-xs">
+                        <td class="p-3 text-xs" data-label="Workload & Routing">
                             <div>{{ $memberOpen }} open leads</div>
                             @if($memberProfiles->isNotEmpty())
                                 <div class="text-slate-500 mt-0.5">
@@ -164,12 +164,12 @@
                                 </div>
                             @endif
                         </td>
-                        <td class="p-3">
+                        <td class="p-3" data-label="Status">
                             <span class="px-2 py-0.5 rounded text-xs font-semibold {{ $member->is_active ? 'bg-emerald-100 text-emerald-900' : 'bg-red-100 text-red-900' }}">
                                 {{ $member->is_active ? 'Active' : 'Inactive' }}
                             </span>
                         </td>
-                        <td class="p-3 text-right">
+                        <td class="p-3 text-right" data-label="Actions">
                             <div class="inline-flex flex-wrap justify-end items-center gap-1.5">
                                 <a href="{{ route('crm.team.index', ['edit_user' => $member->id]) }}#edit-user-card" class="rounded border border-slate-300 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50">Edit</a>
                                 @if(!$isSelf)
@@ -213,75 +213,114 @@
         $useCreateUserOld = empty($editingUser);
         $useEditProfileOld = !empty($editingProfile);
     @endphp
-    <div id="routing-profile-card" class="bg-white rounded-lg border {{ $editingProfile ? 'border-2 border-emerald-600' : 'border-slate-200' }} p-5 min-w-0">
-        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
-            <h2 class="text-base font-semibold">
-                {{ $editingProfile ? 'Edit Agent Routing Profile: ' . ($editingProfile->user?->name ?: 'User #' . $editingProfile->user_id) : 'Configure Agent Routing Profile' }}
-            </h2>
+    <div id="routing-profile-card" class="bg-white rounded-xl border {{ $editingProfile ? 'border-2 border-emerald-600' : 'border-emerald-200' }} overflow-hidden min-w-0">
+        <div class="px-5 py-3.5 border-b border-emerald-100 bg-[#F7FCEE] flex flex-wrap items-center justify-between gap-2">
+            <div>
+                <h2 class="text-base font-semibold text-emerald-950">
+                    {{ $editingProfile ? 'Edit Agent Routing Profile: ' . ($editingProfile->user?->name ?: 'User #' . $editingProfile->user_id) : 'Configure Agent Routing Profile' }}
+                </h2>
+                <p class="text-xs text-slate-500">Assign Round Robin eligibility, caps, and IST shift hours</p>
+            </div>
             @if($editingProfile)
-                <a href="{{ route('crm.team.index') }}" class="rounded border border-slate-300 px-2.5 py-1 text-xs text-slate-700 hover:bg-slate-50">Cancel</a>
+                <a href="{{ route('crm.team.index') }}" class="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs text-slate-700 hover:bg-slate-50">Cancel</a>
             @endif
         </div>
-        <form method="post" action="{{ route('crm.team.profiles.store') }}" class="space-y-3 text-sm">
+        <form method="post" action="{{ route('crm.team.profiles.store') }}" class="p-5 space-y-3.5 text-sm">
             @csrf
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <select name="user_id" aria-label="Staff user" required class="rounded border border-slate-300 px-3 py-1.5">
-                    <option value="">Select Active Staff User...</option>
-                    @if($editingProfile && $editingProfile->user && !$users->contains('id', $editingProfile->user_id))
-                        <option value="{{ $editingProfile->user_id }}" selected>{{ $editingProfile->user->name }} ({{ $editingProfile->user->role }} · Inactive)</option>
+                <div>
+                    <label for="routing_user_id" class="block text-xs font-medium text-emerald-950 mb-1">Staff Member</label>
+                    <select id="routing_user_id" name="user_id" aria-label="Staff user" required class="w-full rounded border border-slate-300 px-3 py-1.5">
+                        <option value="">Select Active Staff User...</option>
+                        @if($editingProfile && $editingProfile->user && !$users->contains('id', $editingProfile->user_id))
+                            <option value="{{ $editingProfile->user_id }}" selected>{{ $editingProfile->user->name }} ({{ $editingProfile->user->role }} · Inactive)</option>
+                        @endif
+                        @foreach($users as $u)
+                            <option value="{{ $u->id }}" @selected(($useEditProfileOld ? $editingProfile->user_id : old('user_id')) == $u->id)>{{ $u->name }} ({{ $u->role === 'admin' ? 'Super Admin' : $u->role }} · T{{ $u->team_id }})</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div>
+                    <label for="routing_group_input" class="block text-xs font-medium text-emerald-950 mb-1">Routing Group</label>
+                    <input id="routing_group_input" type="text" name="routing_group" value="{{ $useEditProfileOld ? $editingProfile->routing_group : old('routing_group', 'default') }}" aria-label="Routing group" placeholder="default" class="w-full rounded border border-slate-300 px-3 py-1.5">
+                </div>
+                <div>
+                    <label for="routing_team_id" class="block text-xs font-medium text-emerald-950 mb-1">Team ID</label>
+                    @if($isAdmin)
+                        <input id="routing_team_id" type="number" name="team_id" value="{{ $useEditProfileOld ? $editingProfile->team_id : old('team_id', 1) }}" min="1" max="9999" aria-label="Team ID" placeholder="1" class="w-full rounded border border-slate-300 px-3 py-1.5">
+                    @else
+                        <input id="routing_team_id" type="number" name="team_id" value="{{ auth()->user()->team_id }}" readonly aria-label="Team ID" class="w-full rounded border border-slate-300 bg-slate-50 text-slate-600 px-3 py-1.5">
                     @endif
-                    @foreach($users as $u)
-                        <option value="{{ $u->id }}" @selected(($useEditProfileOld ? $editingProfile->user_id : old('user_id')) == $u->id)>{{ $u->name }} ({{ $u->role === 'admin' ? 'Super Admin' : $u->role }} · T{{ $u->team_id }})</option>
-                    @endforeach
-                </select>
-                <input type="text" name="routing_group" value="{{ $useEditProfileOld ? $editingProfile->routing_group : old('routing_group', 'default') }}" aria-label="Routing group" placeholder="Routing Group" class="rounded border border-slate-300 px-3 py-1.5">
-                @if($isAdmin)
-                    <input type="number" name="team_id" value="{{ $useEditProfileOld ? $editingProfile->team_id : old('team_id', 1) }}" min="1" max="9999" aria-label="Team ID" placeholder="Team ID" class="rounded border border-slate-300 px-3 py-1.5">
-                @else
-                    <input type="number" name="team_id" value="{{ auth()->user()->team_id }}" readonly aria-label="Team ID" class="rounded border border-slate-300 bg-slate-50 text-slate-600 px-3 py-1.5">
-                @endif
-                <input type="number" name="max_open_leads" value="{{ $useEditProfileOld ? $editingProfile->max_open_leads : old('max_open_leads', 50) }}" min="1" aria-label="Max open leads" placeholder="Max Open Leads" class="rounded border border-slate-300 px-3 py-1.5">
-                <input type="time" name="work_start" value="{{ $useEditProfileOld ? $epHours['start'] : old('work_start', '09:00') }}" aria-label="Work hours start" class="rounded border border-slate-300 px-3 py-1.5">
-                <input type="time" name="work_end" value="{{ $useEditProfileOld ? $epHours['end'] : old('work_end', '20:00') }}" aria-label="Work hours end" class="rounded border border-slate-300 px-3 py-1.5">
+                </div>
+                <div>
+                    <label for="routing_max_leads" class="block text-xs font-medium text-emerald-950 mb-1">Max Open Leads</label>
+                    <input id="routing_max_leads" type="number" name="max_open_leads" value="{{ $useEditProfileOld ? $editingProfile->max_open_leads : old('max_open_leads', 50) }}" min="1" aria-label="Max open leads" placeholder="50" class="w-full rounded border border-slate-300 px-3 py-1.5">
+                </div>
+                <div>
+                    <label for="routing_work_start" class="block text-xs font-medium text-emerald-950 mb-1">Shift Start (IST)</label>
+                    <input id="routing_work_start" type="time" name="work_start" value="{{ $useEditProfileOld ? $epHours['start'] : old('work_start', '09:00') }}" aria-label="Work hours start" class="w-full rounded border border-slate-300 px-3 py-1.5">
+                </div>
+                <div>
+                    <label for="routing_work_end" class="block text-xs font-medium text-emerald-950 mb-1">Shift End (IST)</label>
+                    <input id="routing_work_end" type="time" name="work_end" value="{{ $useEditProfileOld ? $epHours['end'] : old('work_end', '20:00') }}" aria-label="Work hours end" class="w-full rounded border border-slate-300 px-3 py-1.5">
+                </div>
             </div>
-            <div class="flex flex-wrap gap-4">
-                <label class="flex items-center gap-1.5"><input type="checkbox" name="active" value="1" @checked($useEditProfileOld ? $editingProfile->active : true)> Active</label>
-                <label class="flex items-center gap-1.5"><input type="checkbox" name="accepts_new_leads" value="1" @checked($useEditProfileOld ? $editingProfile->accepts_new_leads : true)> Accepts New Leads</label>
+            <div class="flex flex-wrap gap-4 pt-1">
+                <label class="flex items-center gap-1.5 cursor-pointer"><input type="checkbox" name="active" value="1" @checked($useEditProfileOld ? $editingProfile->active : true)> Active</label>
+                <label class="flex items-center gap-1.5 cursor-pointer"><input type="checkbox" name="accepts_new_leads" value="1" @checked($useEditProfileOld ? $editingProfile->accepts_new_leads : true)> Accepts New Leads</label>
             </div>
-            <button type="submit" class="rounded bg-emerald-800 hover:bg-emerald-900 text-white px-4 py-1.5 font-medium cursor-pointer">
+            <button type="submit" class="rounded-lg bg-emerald-800 hover:bg-emerald-900 text-white px-4 py-2 font-medium cursor-pointer">
                 {{ $editingProfile ? 'Update Routing Agent' : 'Save Routing Agent' }}
             </button>
         </form>
     </div>
 
     @if($isAdmin)
-    <div class="bg-white rounded-lg border border-slate-200 p-5 min-w-0">
-        <h2 class="text-base font-semibold mb-3">Create CRM Staff Account</h2>
-        <form method="post" action="{{ route('crm.team.users.store') }}" class="space-y-3 text-sm">
+    <div class="bg-white rounded-xl border border-emerald-200 overflow-hidden min-w-0">
+        <div class="px-5 py-3.5 border-b border-emerald-100 bg-[#F7FCEE]">
+            <h2 class="text-base font-semibold text-emerald-950">Create CRM Staff Account</h2>
+            <p class="text-xs text-slate-500">Onboard agents, supervisors, analysts, or super admins</p>
+        </div>
+        <form method="post" action="{{ route('crm.team.users.store') }}" class="p-5 space-y-3.5 text-sm">
             @csrf
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <input type="text" name="name" value="{{ $useCreateUserOld ? old('name') : '' }}" aria-label="Full name" placeholder="Full Name" required class="rounded border border-slate-300 px-3 py-1.5">
-                <input type="email" name="email" value="{{ $useCreateUserOld ? old('email') : '' }}" aria-label="Work email" placeholder="Work Email" required class="rounded border border-slate-300 px-3 py-1.5">
-                <select name="role" aria-label="Staff role" class="rounded border border-slate-300 px-3 py-1.5">
-                    <option value="agent" @selected($useCreateUserOld && old('role') === 'agent')>Agent</option>
-                    <option value="supervisor" @selected($useCreateUserOld && old('role') === 'supervisor')>Supervisor</option>
-                    <option value="analyst" @selected($useCreateUserOld && old('role') === 'analyst')>Analyst (Read-only)</option>
-                    <option value="admin" @selected($useCreateUserOld && old('role') === 'admin')>Super Admin</option>
-                </select>
-                <input type="number" name="team_id" value="{{ $useCreateUserOld ? old('team_id', 1) : 1 }}" min="1" max="9999" aria-label="Team ID" placeholder="Team ID" class="rounded border border-slate-300 px-3 py-1.5">
+                <div>
+                    <label for="create_user_name" class="block text-xs font-medium text-emerald-950 mb-1">Full Name</label>
+                    <input id="create_user_name" type="text" name="name" value="{{ $useCreateUserOld ? old('name') : '' }}" aria-label="Full name" placeholder="e.g. Priya Sharma" required class="w-full rounded border border-slate-300 px-3 py-1.5">
+                </div>
+                <div>
+                    <label for="create_user_email" class="block text-xs font-medium text-emerald-950 mb-1">Work Email</label>
+                    <input id="create_user_email" type="email" name="email" value="{{ $useCreateUserOld ? old('email') : '' }}" aria-label="Work email" placeholder="priya@curanutra.in" required class="w-full rounded border border-slate-300 px-3 py-1.5">
+                </div>
+                <div>
+                    <label for="create_user_role" class="block text-xs font-medium text-emerald-950 mb-1">Role</label>
+                    <select id="create_user_role" name="role" aria-label="Staff role" class="w-full rounded border border-slate-300 px-3 py-1.5">
+                        <option value="agent" @selected($useCreateUserOld && old('role') === 'agent')>Agent</option>
+                        <option value="supervisor" @selected($useCreateUserOld && old('role') === 'supervisor')>Supervisor</option>
+                        <option value="analyst" @selected($useCreateUserOld && old('role') === 'analyst')>Analyst (Read-only)</option>
+                        <option value="admin" @selected($useCreateUserOld && old('role') === 'admin')>Super Admin</option>
+                    </select>
+                </div>
+                <div>
+                    <label for="create_user_team" class="block text-xs font-medium text-emerald-950 mb-1">Team ID</label>
+                    <input id="create_user_team" type="number" name="team_id" value="{{ $useCreateUserOld ? old('team_id', 1) : 1 }}" min="1" max="9999" aria-label="Team ID" placeholder="1" class="w-full rounded border border-slate-300 px-3 py-1.5">
+                </div>
             </div>
-            <input type="password" name="password" aria-label="Password" placeholder="Strong Password (min 12 chars)" required minlength="12" class="w-full rounded border border-slate-300 px-3 py-1.5">
-            <button type="submit" class="rounded bg-slate-800 hover:bg-slate-900 text-white px-4 py-1.5 font-medium cursor-pointer">Create Staff User</button>
+            <div>
+                <label for="create_user_password" class="block text-xs font-medium text-emerald-950 mb-1">Password (min 12 characters)</label>
+                <input id="create_user_password" type="password" name="password" aria-label="Password" placeholder="Enter strong password" required minlength="12" class="w-full rounded border border-slate-300 px-3 py-1.5">
+            </div>
+            <button type="submit" class="rounded-lg bg-emerald-950 hover:bg-emerald-900 text-white px-4 py-2 font-medium cursor-pointer">Create Staff User</button>
         </form>
     </div>
     @endif
 </div>
 
 <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-    <div class="lg:col-span-2 bg-white rounded-lg border border-slate-200 overflow-x-auto">
-        <div class="px-5 py-3 border-b font-semibold text-sm">Routing Roster & Live Workload</div>
-        <table class="w-full text-sm">
-            <thead class="bg-slate-50 border-b text-left text-slate-600">
+    <div class="lg:col-span-2 bg-white rounded-xl border border-emerald-200 overflow-hidden">
+        <div class="px-5 py-3 border-b border-emerald-100 bg-[#F7FCEE] font-semibold text-sm text-emerald-950">Routing Roster & Live Workload</div>
+        <table class="w-full text-sm responsive-stack-table">
+            <thead class="border-b text-left">
                 <tr><th class="p-3">Agent</th><th class="p-3">Team / Group</th><th class="p-3">Hours (IST)</th><th class="p-3">Open / Max</th><th class="p-3">Status</th><th class="p-3 text-right">Actions</th></tr>
             </thead>
             <tbody>
@@ -290,24 +329,24 @@
                         $pHours = $p->working_hours_json ? json_decode((string) $p->working_hours_json, true) : null;
                     @endphp
                     <tr class="border-b last:border-0">
-                        <td class="p-3 font-medium">
+                        <td class="p-3 font-medium" data-label="Agent">
                             {{ $p->user?->name ?: 'User #' . $p->user_id }}
                             @if($p->user && !$p->user->is_active)
                                 <span class="ml-1 text-xs text-red-700">(User Inactive)</span>
                             @endif
                         </td>
-                        <td class="p-3 whitespace-nowrap">Team {{ $p->team_id }} · <code>{{ $p->routing_group }}</code></td>
-                        <td class="p-3 whitespace-nowrap text-xs text-slate-600">{{ is_array($pHours) && !empty($pHours['start']) && !empty($pHours['end']) ? $pHours['start'] . '–' . $pHours['end'] : '24x7' }}</td>
-                        <td class="p-3 whitespace-nowrap">{{ $p->open_lead_count }} / {{ $p->max_open_leads }}</td>
-                        <td class="p-3">
+                        <td class="p-3 whitespace-nowrap" data-label="Team / Group">Team {{ $p->team_id }} · <code>{{ $p->routing_group }}</code></td>
+                        <td class="p-3 whitespace-nowrap text-xs text-slate-600" data-label="Hours (IST)">{{ is_array($pHours) && !empty($pHours['start']) && !empty($pHours['end']) ? $pHours['start'] . '–' . $pHours['end'] : '24x7' }}</td>
+                        <td class="p-3 whitespace-nowrap" data-label="Open / Max">{{ $p->open_lead_count }} / {{ $p->max_open_leads }}</td>
+                        <td class="p-3" data-label="Status">
                             <span class="px-2 py-0.5 rounded text-xs font-semibold {{ $p->active ? 'bg-emerald-100 text-emerald-900' : 'bg-red-100 text-red-900' }}">{{ $p->active ? 'Active' : 'Inactive' }}</span>
                         </td>
-                        <td class="p-3 text-right">
-                            <div class="inline-flex items-center gap-1.5">
-                                <a href="{{ route('crm.team.index', ['edit_profile' => $p->id]) }}#routing-profile-card" class="rounded border border-slate-300 px-2 py-1 text-xs hover:bg-slate-50">Edit</a>
+                        <td class="p-3 text-right" data-label="Actions">
+                            <div class="inline-flex flex-wrap items-center gap-1.5">
+                                <a href="{{ route('crm.team.index', ['edit_profile' => $p->id]) }}#routing-profile-card" class="rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs hover:bg-slate-50">Edit</a>
                                 <form method="post" action="{{ route('crm.team.profiles.destroy', $p->id) }}" data-confirm="Remove {{ $p->user?->name ?: 'this user' }} from routing group {{ $p->routing_group }}?" data-confirm-label="Remove">
                                     @csrf @method('DELETE')
-                                    <button type="submit" class="rounded border border-slate-300 px-2 py-1 text-xs hover:bg-slate-50 cursor-pointer">Remove</button>
+                                    <button type="submit" class="rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs hover:bg-slate-50 cursor-pointer">Remove</button>
                                 </form>
                             </div>
                         </td>
@@ -319,10 +358,10 @@
         </table>
     </div>
 
-    <div class="bg-white rounded-lg border border-slate-200 overflow-x-auto">
-        <div class="px-5 py-3 border-b font-semibold text-sm">Round Robin Cursors</div>
+    <div class="bg-white rounded-xl border border-emerald-200 overflow-hidden">
+        <div class="px-5 py-3 border-b border-emerald-100 bg-[#F7FCEE] font-semibold text-sm text-emerald-950">Round Robin Cursors</div>
         <table class="w-full text-sm">
-            <thead class="bg-slate-50 border-b text-left text-slate-600"><tr><th class="p-3">Group</th><th class="p-3">Last User</th></tr></thead>
+            <thead class="border-b text-left"><tr><th class="p-3">Group</th><th class="p-3">Last User</th></tr></thead>
             <tbody>
                 @forelse($cursors as $c)
                     <tr class="border-b last:border-0"><td class="p-3 font-mono">{{ $c->routing_group }}</td><td class="p-3">#{{ $c->last_user_id }}</td></tr>

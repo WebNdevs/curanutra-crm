@@ -32,9 +32,9 @@
             <pre class="rounded bg-slate-900 text-slate-100 p-3 text-xs overflow-x-auto max-h-96">{{ $selectedWebhookPayload }}</pre>
         </div>
     @endif
-    <div class="bg-white rounded-lg border border-slate-200 overflow-x-auto">
-        <table class="w-full text-xs">
-            <thead class="bg-slate-50 border-b text-left text-slate-600">
+    <div class="bg-white rounded-xl border border-emerald-200 overflow-hidden">
+        <table class="w-full text-xs responsive-stack-table">
+            <thead class="border-b text-left">
                 <tr>
                     <th class="px-3 py-2.5">ID</th>
                     <th class="px-3 py-2.5">Provider</th>
@@ -47,20 +47,20 @@
             </thead>
             <tbody>
                 @forelse($webhooks as $w)
-                    <tr class="border-b last:border-0 hover:bg-slate-50 {{ $selectedWebhook && $selectedWebhook->id === $w->id ? 'bg-emerald-50' : '' }}">
-                        <td class="px-3 py-2.5 whitespace-nowrap"><a href="{{ route('crm.operations.index', ['tab' => 'webhooks', 'event_id' => $w->id, 'page' => request('page')]) }}" class="font-medium text-emerald-800 hover:underline">#{{ $w->id }}</a></td>
-                        <td class="px-3 py-2.5 whitespace-nowrap">{{ $w->provider }}</td>
-                        <td class="px-3 py-2.5 font-mono whitespace-nowrap"><a href="{{ route('crm.operations.index', ['tab' => 'webhooks', 'event_id' => $w->id, 'page' => request('page')]) }}" class="hover:underline">{{ $w->event_type }}</a></td>
-                        <td class="px-3 py-2.5 font-mono max-w-[180px] truncate" title="{{ $w->external_event_id }}">{{ $w->external_event_id }}</td>
-                        <td class="px-3 py-2.5 whitespace-nowrap"><span class="px-2 py-0.5 rounded bg-slate-100 font-semibold uppercase text-[11px]">{{ $w->status }}</span></td>
-                        <td class="px-3 py-2.5 whitespace-nowrap text-slate-600">{{ \App\Support\DisplayTime::format($w->received_at) }}</td>
+                    <tr class="border-b last:border-0 {{ $selectedWebhook && $selectedWebhook->id === $w->id ? 'bg-emerald-50' : '' }}">
+                        <td class="px-3 py-2.5 whitespace-nowrap" data-label="ID"><a href="{{ route('crm.operations.index', ['tab' => 'webhooks', 'event_id' => $w->id, 'page' => request('page')]) }}" class="font-medium text-emerald-800 hover:underline">#{{ $w->id }}</a></td>
+                        <td class="px-3 py-2.5 whitespace-nowrap" data-label="Provider">{{ $w->provider }}</td>
+                        <td class="px-3 py-2.5 font-mono whitespace-nowrap" data-label="Event Type"><a href="{{ route('crm.operations.index', ['tab' => 'webhooks', 'event_id' => $w->id, 'page' => request('page')]) }}" class="hover:underline">{{ $w->event_type }}</a></td>
+                        <td class="px-3 py-2.5 font-mono max-w-[180px] truncate" data-label="External ID" title="{{ $w->external_event_id }}">{{ $w->external_event_id }}</td>
+                        <td class="px-3 py-2.5 whitespace-nowrap" data-label="Status"><span class="px-2 py-0.5 rounded bg-slate-100 font-semibold uppercase text-[11px]">{{ $w->status }}</span></td>
+                        <td class="px-3 py-2.5 whitespace-nowrap text-slate-600" data-label="Received">{{ \App\Support\DisplayTime::format($w->received_at) }}</td>
                         <td class="px-3 py-2.5 text-right whitespace-nowrap">
-                            <div class="inline-flex items-center gap-1.5">
-                                <a href="{{ route('crm.operations.index', ['tab' => 'webhooks', 'event_id' => $w->id, 'page' => request('page')]) }}" class="rounded border border-slate-300 bg-white px-2 py-1 text-xs hover:bg-slate-50">Details</a>
+                            <div class="inline-flex flex-wrap items-center gap-1.5">
+                                <a href="{{ route('crm.operations.index', ['tab' => 'webhooks', 'event_id' => $w->id, 'page' => request('page')]) }}" class="rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs hover:bg-slate-50">Details</a>
                                 @if(!auth()->user()->hasRole('analyst'))
                                 <form method="post" action="{{ route('crm.operations.webhooks.requeue', $w->id) }}" data-confirm="Replay webhook event #{{ $w->id }}?" data-confirm-label="Replay">
                                     @csrf
-                                    <button type="submit" class="rounded border border-slate-300 bg-white px-2 py-1 text-xs hover:bg-slate-50 cursor-pointer">Replay</button>
+                                    <button type="submit" class="rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs hover:bg-slate-50 cursor-pointer">Replay</button>
                                 </form>
                                 @endif
                             </div>
@@ -95,9 +95,9 @@
             <pre class="rounded bg-slate-900 text-slate-100 p-3 text-xs overflow-x-auto max-h-96">{{ $selectedOutboxPayload }}</pre>
         </div>
     @endif
-    <div class="bg-white rounded-lg border border-slate-200 overflow-x-auto">
-        <table class="w-full text-xs">
-            <thead class="bg-slate-50 border-b text-left text-slate-600">
+    <div class="bg-white rounded-xl border border-emerald-200 overflow-hidden">
+        <table class="w-full text-xs responsive-stack-table">
+            <thead class="border-b text-left">
                 <tr>
                     <th class="px-3 py-2.5">ID</th>
                     <th class="px-3 py-2.5">Event</th>
@@ -110,18 +110,18 @@
             </thead>
             <tbody>
                 @forelse($outbox as $o)
-                    <tr class="border-b last:border-0 hover:bg-slate-50 {{ $selectedOutbox && $selectedOutbox->id === $o->id ? 'bg-emerald-50' : '' }}">
-                        <td class="px-3 py-2.5 whitespace-nowrap"><a href="{{ route('crm.operations.index', ['tab' => 'outbox', 'outbox_id' => $o->id, 'page' => request('page')]) }}" class="font-medium text-emerald-800 hover:underline">#{{ $o->id }}</a></td>
-                        <td class="px-3 py-2.5 font-mono max-w-[200px] truncate" title="{{ $o->event_type }}"><a href="{{ route('crm.operations.index', ['tab' => 'outbox', 'outbox_id' => $o->id, 'page' => request('page')]) }}" class="hover:underline">{{ $o->event_type }}</a></td>
-                        <td class="px-3 py-2.5 whitespace-nowrap">{{ $o->aggregate_type }} #{{ $o->aggregate_id }}</td>
-                        <td class="px-3 py-2.5 whitespace-nowrap"><span class="px-2 py-0.5 rounded bg-slate-100 font-semibold uppercase text-[11px]">{{ $o->status }}</span></td>
-                        <td class="px-3 py-2.5 whitespace-nowrap">{{ $o->attempts }}</td>
-                        <td class="px-3 py-2.5 whitespace-nowrap text-slate-600">{{ \App\Support\DisplayTime::format($o->created_at) }}</td>
+                    <tr class="border-b last:border-0 {{ $selectedOutbox && $selectedOutbox->id === $o->id ? 'bg-emerald-50' : '' }}">
+                        <td class="px-3 py-2.5 whitespace-nowrap" data-label="ID"><a href="{{ route('crm.operations.index', ['tab' => 'outbox', 'outbox_id' => $o->id, 'page' => request('page')]) }}" class="font-medium text-emerald-800 hover:underline">#{{ $o->id }}</a></td>
+                        <td class="px-3 py-2.5 font-mono max-w-[200px] truncate" data-label="Event" title="{{ $o->event_type }}"><a href="{{ route('crm.operations.index', ['tab' => 'outbox', 'outbox_id' => $o->id, 'page' => request('page')]) }}" class="hover:underline">{{ $o->event_type }}</a></td>
+                        <td class="px-3 py-2.5 whitespace-nowrap" data-label="Aggregate">{{ $o->aggregate_type }} #{{ $o->aggregate_id }}</td>
+                        <td class="px-3 py-2.5 whitespace-nowrap" data-label="Status"><span class="px-2 py-0.5 rounded bg-slate-100 font-semibold uppercase text-[11px]">{{ $o->status }}</span></td>
+                        <td class="px-3 py-2.5 whitespace-nowrap" data-label="Attempts">{{ $o->attempts }}</td>
+                        <td class="px-3 py-2.5 whitespace-nowrap text-slate-600" data-label="Created">{{ \App\Support\DisplayTime::format($o->created_at) }}</td>
                         <td class="px-3 py-2.5 text-right whitespace-nowrap">
-                            <div class="inline-flex items-center gap-1.5">
-                                <a href="{{ route('crm.operations.index', ['tab' => 'outbox', 'outbox_id' => $o->id, 'page' => request('page')]) }}" class="rounded border border-slate-300 bg-white px-2 py-1 text-xs hover:bg-slate-50">Details</a>
+                            <div class="inline-flex flex-wrap items-center gap-1.5">
+                                <a href="{{ route('crm.operations.index', ['tab' => 'outbox', 'outbox_id' => $o->id, 'page' => request('page')]) }}" class="rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs hover:bg-slate-50">Details</a>
                                 @if($o->status !== 'published' && !auth()->user()->hasRole('analyst'))
-                                <form method="post" action="{{ route('crm.operations.outbox.requeue', $o->id) }}" data-confirm="Requeue outbox item #{{ $o->id }}?" data-confirm-label="Requeue">@csrf<button type="submit" class="rounded border border-slate-300 bg-white px-2 py-1 text-xs hover:bg-slate-50 cursor-pointer">Requeue</button></form>
+                                <form method="post" action="{{ route('crm.operations.outbox.requeue', $o->id) }}" data-confirm="Requeue outbox item #{{ $o->id }}?" data-confirm-label="Requeue">@csrf<button type="submit" class="rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs hover:bg-slate-50 cursor-pointer">Requeue</button></form>
                                 @endif
                             </div>
                         </td>
@@ -134,12 +134,12 @@
     </div>
     <div class="mt-4">{{ $outbox->links() }}</div>
 @elseif($tab === 'ai_runs')
-    <div class="bg-white rounded-lg border border-slate-200 overflow-x-auto">
-        <table class="w-full text-xs">
-            <thead class="bg-slate-50 border-b text-left text-slate-600"><tr><th class="px-3 py-2.5">ID</th><th class="px-3 py-2.5">Conv</th><th class="px-3 py-2.5">Model</th><th class="px-3 py-2.5">Lang / Intent</th><th class="px-3 py-2.5">Confidence</th><th class="px-3 py-2.5">Decision</th><th class="px-3 py-2.5">Created</th></tr></thead>
+    <div class="bg-white rounded-xl border border-emerald-200 overflow-hidden">
+        <table class="w-full text-xs responsive-stack-table">
+            <thead class="border-b text-left"><tr><th class="px-3 py-2.5">ID</th><th class="px-3 py-2.5">Conv</th><th class="px-3 py-2.5">Model</th><th class="px-3 py-2.5">Lang / Intent</th><th class="px-3 py-2.5">Confidence</th><th class="px-3 py-2.5">Decision</th><th class="px-3 py-2.5">Created</th></tr></thead>
             <tbody>
                 @forelse($aiRuns as $r)
-                    <tr class="border-b last:border-0 hover:bg-slate-50"><td class="px-3 py-2.5 whitespace-nowrap">#{{ $r->id }}</td><td class="px-3 py-2.5 whitespace-nowrap">#{{ $r->conversation_id }}</td><td class="px-3 py-2.5 font-mono whitespace-nowrap">{{ $r->model }}</td><td class="px-3 py-2.5 whitespace-nowrap">{{ $r->detected_language }} / {{ $r->intent }}</td><td class="px-3 py-2.5 whitespace-nowrap">{{ $r->confidence }}</td><td class="px-3 py-2.5 whitespace-nowrap"><span class="px-2 py-0.5 rounded bg-slate-100 font-semibold uppercase text-[11px]">{{ $r->decision }}</span></td><td class="px-3 py-2.5 whitespace-nowrap text-slate-600">{{ \App\Support\DisplayTime::format($r->created_at) }}</td></tr>
+                    <tr class="border-b last:border-0"><td class="px-3 py-2.5 whitespace-nowrap" data-label="ID">#{{ $r->id }}</td><td class="px-3 py-2.5 whitespace-nowrap" data-label="Conversation">#{{ $r->conversation_id }}</td><td class="px-3 py-2.5 font-mono whitespace-nowrap" data-label="Model">{{ $r->model }}</td><td class="px-3 py-2.5 whitespace-nowrap" data-label="Lang / Intent">{{ $r->detected_language }} / {{ $r->intent }}</td><td class="px-3 py-2.5 whitespace-nowrap" data-label="Confidence">{{ $r->confidence }}</td><td class="px-3 py-2.5 whitespace-nowrap" data-label="Decision"><span class="px-2 py-0.5 rounded bg-slate-100 font-semibold uppercase text-[11px]">{{ $r->decision }}</span></td><td class="px-3 py-2.5 whitespace-nowrap text-slate-600" data-label="Created">{{ \App\Support\DisplayTime::format($r->created_at) }}</td></tr>
                 @empty
                     <tr><td colspan="7" class="p-5 text-center text-slate-500">No AI runs recorded yet.</td></tr>
                 @endforelse
@@ -148,12 +148,12 @@
     </div>
     <div class="mt-4">{{ $aiRuns->links() }}</div>
 @elseif($tab === 'audit')
-    <div class="bg-white rounded-lg border border-slate-200 overflow-x-auto">
-        <table class="w-full text-xs">
-            <thead class="bg-slate-50 border-b text-left text-slate-600"><tr><th class="px-3 py-2.5">ID</th><th class="px-3 py-2.5">Actor</th><th class="px-3 py-2.5">Action</th><th class="px-3 py-2.5">Entity</th><th class="px-3 py-2.5">Metadata (Redacted)</th><th class="px-3 py-2.5">Timestamp</th></tr></thead>
+    <div class="bg-white rounded-xl border border-emerald-200 overflow-hidden">
+        <table class="w-full text-xs responsive-stack-table">
+            <thead class="border-b text-left"><tr><th class="px-3 py-2.5">ID</th><th class="px-3 py-2.5">Actor</th><th class="px-3 py-2.5">Action</th><th class="px-3 py-2.5">Entity</th><th class="px-3 py-2.5">Metadata (Redacted)</th><th class="px-3 py-2.5">Timestamp</th></tr></thead>
             <tbody>
                 @forelse($audits as $a)
-                    <tr class="border-b last:border-0 hover:bg-slate-50"><td class="px-3 py-2.5 whitespace-nowrap">#{{ $a->id }}</td><td class="px-3 py-2.5 whitespace-nowrap">{{ $a->actor_type }} {{ $a->actor_id ? '#' . $a->actor_id : '' }}</td><td class="px-3 py-2.5 font-mono whitespace-nowrap">{{ $a->action }}</td><td class="px-3 py-2.5 whitespace-nowrap">{{ $a->entity_type }} {{ $a->entity_id ? '#' . $a->entity_id : '' }}</td><td class="px-3 py-2.5 font-mono max-w-[240px] truncate" title="{{ $a->metadata_redacted_json }}">{{ $a->metadata_redacted_json }}</td><td class="px-3 py-2.5 whitespace-nowrap text-slate-600">{{ \App\Support\DisplayTime::format($a->created_at) }}</td></tr>
+                    <tr class="border-b last:border-0"><td class="px-3 py-2.5 whitespace-nowrap" data-label="ID">#{{ $a->id }}</td><td class="px-3 py-2.5 whitespace-nowrap" data-label="Actor">{{ $a->actor_type }} {{ $a->actor_id ? '#' . $a->actor_id : '' }}</td><td class="px-3 py-2.5 font-mono whitespace-nowrap" data-label="Action">{{ $a->action }}</td><td class="px-3 py-2.5 whitespace-nowrap" data-label="Entity">{{ $a->entity_type }} {{ $a->entity_id ? '#' . $a->entity_id : '' }}</td><td class="px-3 py-2.5 font-mono max-w-[240px] truncate" data-label="Metadata" title="{{ $a->metadata_redacted_json }}">{{ $a->metadata_redacted_json }}</td><td class="px-3 py-2.5 whitespace-nowrap text-slate-600" data-label="Timestamp">{{ \App\Support\DisplayTime::format($a->created_at) }}</td></tr>
                 @empty
                     <tr><td colspan="6" class="p-5 text-center text-slate-500">No audit entries yet.</td></tr>
                 @endforelse
@@ -162,11 +162,11 @@
     </div>
     <div class="mt-4">{{ $audits->links() }}</div>
 @else
-    <div class="bg-white rounded-lg border border-slate-200 p-5 mb-6 text-sm">
+    <div class="bg-white rounded-xl border border-emerald-200 p-5 mb-6 text-sm overflow-hidden">
         <h2 class="text-base font-semibold mb-2">Isolated Database & Environment</h2>
         @if(auth()->user()->hasRole('admin'))
-            <div>Active Database: <code class="font-mono bg-slate-100 px-2 py-0.5 rounded">{{ $dbName }}</code> (completely separate from WordPress)</div>
-            <div class="mt-1">CRM Tables Present: <strong>{{ count($tables) }}</strong></div>
+            <div class="break-words">Active Database: <code class="font-mono bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded break-all inline-block max-w-full mt-1 sm:mt-0">{{ $dbName }}</code> (completely separate from WordPress)</div>
+            <div class="mt-2">CRM Tables Present: <strong>{{ count($tables) }}</strong></div>
         @else
             <div class="text-slate-700">CRM storage is active and team-scoped monitoring is enforced for your team (#{{ auth()->user()->team_id }}).</div>
         @endif
