@@ -113,6 +113,7 @@
                     <th class="p-3">Staff Member</th>
                     <th class="p-3">Role</th>
                     <th class="p-3">Team</th>
+                    <th class="p-3">Activity (IST)</th>
                     <th class="p-3">Workload & Routing</th>
                     <th class="p-3">Status</th>
                     <th class="p-3 text-right">Actions</th>
@@ -124,6 +125,9 @@
                         $memberOpen = (int) ($staffOpenCounts[$member->id] ?? 0);
                         $memberProfiles = $staffProfilesByUser->get($member->id, collect());
                         $isSelf = (int) $member->id === (int) auth()->id();
+                        $lastLoginAt = $staffLastLogins->get($member->id);
+                        $lastActiveAt = $staffLastActives->get($member->id);
+                        $isOnlineNow = $member->is_active && $lastActiveAt && $lastActiveAt->gte(now()->subMinutes(5));
                     @endphp
                     <tr class="border-b last:border-0 {{ !$member->is_active ? 'bg-slate-50/70 text-slate-500' : '' }}">
                         <td class="p-3">
@@ -141,6 +145,17 @@
                             </span>
                         </td>
                         <td class="p-3 whitespace-nowrap">Team {{ $member->team_id }}</td>
+                        <td class="p-3 text-xs whitespace-nowrap">
+                            <div class="flex items-center gap-1.5">
+                                @if($isOnlineNow)
+                                    <span class="inline-block h-2 w-2 rounded-full bg-emerald-500" title="Active in last 5 minutes"></span>
+                                    <span class="font-medium text-emerald-800">Online · {{ \App\Support\DisplayTime::format($lastActiveAt) }}</span>
+                                @else
+                                    <span class="text-slate-700">Active: {{ \App\Support\DisplayTime::format($lastActiveAt) ?: 'Never' }}</span>
+                                @endif
+                            </div>
+                            <div class="text-slate-500 mt-0.5">Login: {{ \App\Support\DisplayTime::format($lastLoginAt) ?: 'Never' }}</div>
+                        </td>
                         <td class="p-3 text-xs">
                             <div>{{ $memberOpen }} open leads</div>
                             @if($memberProfiles->isNotEmpty())
@@ -174,7 +189,7 @@
                         </td>
                     </tr>
                 @empty
-                    <tr><td colspan="6" class="p-5 text-center text-slate-500">No staff accounts matched your filter.</td></tr>
+                    <tr><td colspan="7" class="p-5 text-center text-slate-500">No staff accounts matched your filter.</td></tr>
                 @endforelse
             </tbody>
         </table>

@@ -4,9 +4,11 @@ namespace App\Http\Controllers\Web;
 
 use App\Http\Controllers\Controller;
 use App\Models\AgentProfile;
+use App\Models\AuditLog;
 use App\Models\Lead;
 use App\Models\User;
 use App\Services\AuditService;
+use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -78,6 +80,8 @@ class TeamController extends Controller
         $staffUsers = null;
         $staffOpenCounts = collect();
         $staffProfilesByUser = collect();
+        $staffLastLogins = collect();
+        $staffLastActives = collect();
         $teamSummary = collect();
         $editingUser = null;
 
@@ -123,6 +127,40 @@ class TeamController extends Controller
                     ->orderBy('routing_group')
                     ->get()
                     ->groupBy('user_id');
+
+                $auditLoginMap = AuditLog::query()
+                    ->where('actor_type', 'user')
+                    ->where('action', 'auth.login')
+                    ->whereIn('actor_id', $listedIds)
+                    ->selectRaw('actor_id, MAX(created_at) as last_at')
+                    ->groupBy('actor_id')
+                    ->pluck('last_at', 'actor_id');
+
+                $sessionActivityMap = (config('session.driver') === 'database' && Schema::hasTable('sessions'))
+                    ? DB::table('sessions')
+                        ->whereIn('user_id', $listedIds)
+                        ->selectRaw('user_id, MAX(last_activity) as last_ts')
+                        ->groupBy('user_id')
+                        ->pluck('last_ts', 'user_id')
+                    : collect();
+
+                foreach ($staffUsers->getCollection() as $member) {
+                    $loginAt = $member->last_login_at;
+                    if (!$loginAt && !empty($auditLoginMap[$member->id])) {
+                        $loginAt = Carbon::parse($auditLoginMap[$member->id], 'UTC');
+                    }
+
+                    $activeAt = $member->last_active_at;
+                    if (!$activeAt && !empty($sessionActivityMap[$member->id])) {
+                        $activeAt = Carbon::createFromTimestamp((int) $sessionActivityMap[$member->id], 'UTC');
+                    }
+                    if (!$activeAt) {
+                        $activeAt = $loginAt;
+                    }
+
+                    $staffLastLogins->put($member->id, $loginAt);
+                    $staffLastActives->put($member->id, $activeAt);
+                }
             }
 
             $teamLeadCounts = Lead::query()
@@ -159,6 +197,8 @@ class TeamController extends Controller
             'staffUsers',
             'staffOpenCounts',
             'staffProfilesByUser',
+            'staffLastLogins',
+            'staffLastActives',
             'teamSummary',
             'editingUser'
         ));

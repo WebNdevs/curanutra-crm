@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Web;
 
 use App\Http\Controllers\Controller;
+use App\Models\User;
 use App\Services\AuditService;
 use App\Services\LeadService;
 use Illuminate\Http\RedirectResponse;
@@ -52,6 +53,11 @@ class AuthController extends Controller
 
         RateLimiter::clear($throttleKey);
         $request->session()->regenerate();
+        $now = now();
+        User::query()->whereKey(Auth::id())->update([
+            'last_login_at' => $now,
+            'last_active_at' => $now,
+        ]);
         AuditService::log('user', Auth::id(), 'auth.login', 'user', Auth::id());
 
         return redirect()->intended(route('crm.overview'));

@@ -29,6 +29,8 @@ class User extends Authenticatable
             'password' => 'hashed',
             'is_active' => 'boolean',
             'team_id' => 'integer',
+            'last_login_at' => 'datetime',
+            'last_active_at' => 'datetime',
         ];
     }
 
