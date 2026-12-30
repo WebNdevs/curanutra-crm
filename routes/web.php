@@ -43,7 +43,6 @@ Route::middleware(['auth', 'role:admin,supervisor,agent,analyst'])->group(functi
         Route::get('/team', [TeamController::class, 'index'])->name('crm.team.index');
         Route::post('/team/profiles', [TeamController::class, 'storeProfile'])->name('crm.team.profiles.store');
         Route::delete('/team/profiles/{id}', [TeamController::class, 'destroyProfile'])->whereNumber('id')->name('crm.team.profiles.destroy');
-        Route::post('/team/users', [TeamController::class, 'storeUser'])->name('crm.team.users.store');
 
         Route::get('/rules', [RuleController::class, 'index'])->name('crm.rules.index');
         Route::post('/rules', [RuleController::class, 'store'])->name('crm.rules.store');
@@ -63,6 +62,11 @@ Route::middleware(['auth', 'role:admin,supervisor,agent,analyst'])->group(functi
     });
 
     Route::middleware('role:admin')->group(function () {
+        Route::post('/team/users', [TeamController::class, 'storeUser'])->name('crm.team.users.store');
+        Route::put('/team/users/{id}', [TeamController::class, 'updateUser'])->whereNumber('id')->name('crm.team.users.update');
+        Route::post('/team/users/{id}/toggle-active', [TeamController::class, 'toggleUserActive'])->whereNumber('id')->name('crm.team.users.toggle');
+        Route::delete('/team/users/{id}', [TeamController::class, 'destroyUser'])->whereNumber('id')->name('crm.team.users.destroy');
+
         Route::get('/settings', [SettingsController::class, 'index'])->name('crm.settings.index');
         Route::post('/settings', [SettingsController::class, 'update'])->name('crm.settings.update');
         Route::post('/settings/tokens', [SettingsController::class, 'createToken'])->name('crm.settings.tokens.store');
